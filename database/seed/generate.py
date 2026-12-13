@@ -3,6 +3,10 @@
 Uso (desde backend/):
     uv run python ../database/seed/generate.py
     uv run python ../database/seed/generate.py --reset     # borra y vuelve a cargar
+    uv run python ../database/seed/generate.py --motor oracle   # o mysql, o sqlserver
+
+En los otros motores también crea las tablas y el usuario de solo lectura, y usa la misma
+fecha final que la base de PostgreSQL: así los cuatro tienen exactamente los mismos datos.
 
 Con la misma semilla, cantidad y fecha final, los datos son siempre los mismos.
 Los montos se calculan en céntimos (enteros) para no arrastrar errores de redondeo.
@@ -24,6 +28,7 @@ from dotenv import dotenv_values
 from psycopg import sql
 
 import catalogo as cat
+import otros_motores
 
 RAIZ = Path(__file__).resolve().parents[2]
 DIAS_HISTORIA = 730
@@ -356,13 +361,27 @@ def cargar(conexion: psycopg.Connection, generador: Generador, reset: bool) -> N
         cur.execute(sql.SQL("ANALYZE {}").format(tablas))
 
 
+def conectar_postgres(env: dict[str, str | None]) -> psycopg.Connection:
+    return psycopg.connect(
+        host=env["POSTGRES_HOST"], port=env["POSTGRES_PORT"], dbname=env["POSTGRES_DB"],
+        user=env["POSTGRES_USER"], password=env["POSTGRES_PASSWORD"], connect_timeout=5)
+
+
+def ultima_venta(env: dict[str, str | None]) -> date:
+    with conectar_postgres(env) as conexion:
+        fecha = conexion.execute("SELECT max(fecha)::date FROM ventas").fetchone()[0]
+    return fecha or sys.exit("PostgreSQL no tiene datos: cargalo primero o usá --fecha-fin.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Carga los datos de Distribuidora Pura Vida")
     parser.add_argument("--ventas", type=int, default=500_000)
     parser.add_argument("--semilla", type=int, default=42)
     parser.add_argument("--fecha-fin", type=date.fromisoformat,
-                        default=date.today() - timedelta(days=1),
-                        help="último día con ventas, AAAA-MM-DD (por defecto, ayer)")
+                        help="último día con ventas, AAAA-MM-DD (por defecto, ayer; en los "
+                             "otros motores, el mismo que tiene PostgreSQL)")
+    parser.add_argument("--motor", choices=["postgresql", *otros_motores.MOTORES],
+                        default="postgresql")
     parser.add_argument("--reset", action="store_true", help="borra los datos actuales")
     args = parser.parse_args()
 
@@ -370,13 +389,17 @@ def main() -> None:
     if not env:
         sys.exit("Falta el archivo .env (copialo de .env.example).")
     comienzo = time.perf_counter()
-    generador = Generador(args.ventas, args.fecha_fin, args.semilla)
+    if args.motor == "postgresql":
+        fecha_fin = args.fecha_fin or date.today() - timedelta(days=1)
+    else:
+        fecha_fin = args.fecha_fin or ultima_venta(env)
+    generador = Generador(args.ventas, fecha_fin, args.semilla)
     print(f"Generando {args.ventas:,} ventas del {generador.inicio} al {generador.fin}")
-    with psycopg.connect(
-        host=env["POSTGRES_HOST"], port=env["POSTGRES_PORT"], dbname=env["POSTGRES_DB"],
-        user=env["POSTGRES_USER"], password=env["POSTGRES_PASSWORD"], connect_timeout=5,
-    ) as conexion:
-        cargar(conexion, generador, args.reset)
+    if args.motor == "postgresql":
+        with conectar_postgres(env) as conexion:
+            cargar(conexion, generador, args.reset)
+    else:
+        otros_motores.cargar(args.motor, env, generador, COLUMNAS, args.reset)
     print(f"Listo en {time.perf_counter() - comienzo:.0f} s")
 
 

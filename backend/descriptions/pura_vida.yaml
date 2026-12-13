@@ -1,0 +1,34 @@
+# Distribuidora Pura Vida, para los motores donde la base de prueba no trae comentarios.
+# Lo que se escribe acá reemplaza al comentario del catálogo, si existe.
+
+provincias:
+  descripcion: Las 7 provincias de Costa Rica
+sucursales:
+  descripcion: Sucursales de la distribuidora
+empleados:
+  descripcion: Empleados; los que venden tienen puesto Vendedor
+  columnas:
+    salario: Salario mensual en colones
+clientes:
+  descripcion: Comercios que compran a la distribuidora
+  columnas:
+    tipo: Pulpería, Minisúper, Supermercado, Soda, Restaurante u Hotel
+productos:
+  columnas:
+    precio: Precio de lista actual en colones
+    costo: Costo actual en colones
+inventario:
+  descripcion: Existencias actuales por producto y sucursal
+  columnas:
+    minimo: Por debajo de esta cantidad hay que reabastecer
+ventas:
+  columnas:
+    estado: "completada: pagada; pendiente: con saldo por cobrar; anulada: no cuenta como venta"
+    total: Suma de las líneas del detalle, en colones, con descuento aplicado
+detalle_venta:
+  columnas:
+    precio_unitario: Precio en colones al momento de la venta, sin descuento
+    descuento: Porcentaje de descuento de la línea (0 a 100)
+pagos:
+  columnas:
+    metodo: efectivo, tarjeta, sinpe (SINPE Móvil) o credito (pago de una venta a crédito)

@@ -64,4 +64,5 @@ def _apunta_a(tabla: Tabla, columna, destino: Tabla) -> bool:
 
 def _familia(tipo: str) -> str:
     nombre = tipo.split("(")[0].upper()
-    return "ENTERO" if nombre in {"INTEGER", "BIGINT", "SMALLINT", "NUMERIC", "NUMBER"} else nombre
+    return "ENTERO" if nombre in {
+        "INTEGER", "INT", "BIGINT", "SMALLINT", "TINYINT", "NUMERIC", "NUMBER"} else nombre

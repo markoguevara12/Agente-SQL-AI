@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { AdminPanel } from "@/components/admin-panel";
-import { readBackend } from "@/lib/backend";
+import { readBackend, readDatabases } from "@/lib/backend";
 
 export const metadata: Metadata = { title: "Administrar · Agente SQL con IA" };
 
@@ -22,6 +22,15 @@ async function LoadedPanel() {
         El modo administrador está desactivado. Para usarlo, poné{" "}
         <code className="font-mono text-sm">ADMIN_ENABLED=true</code> en el archivo{" "}
         <code className="font-mono text-sm">.env</code> y reiniciá el backend.
+      </p>
+    );
+  }
+  const { current } = await readDatabases();
+  if (current && !current.admin) {
+    return (
+      <p>
+        {current.label} está conectada solo para consultas. Para administrar, elegí arriba una base
+        con permisos de cambio.
       </p>
     );
   }

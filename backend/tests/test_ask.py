@@ -166,23 +166,23 @@ def test_pregunta_invalida(texto):
     assert preguntar(texto).status_code == 422
 
 
-def test_tope_de_filas(engine):
-    resultado = ejecutar_consulta(engine, "SELECT id FROM ventas", max_filas=10, max_segundos=15)
+def test_tope_de_filas(postgres):
+    resultado = ejecutar_consulta(postgres, "SELECT id FROM ventas", max_filas=10, max_segundos=15)
     assert len(resultado.filas) == 10
     assert resultado.truncado
-    exacto = ejecutar_consulta(engine, "SELECT id FROM provincias", max_filas=7, max_segundos=15)
+    exacto = ejecutar_consulta(postgres, "SELECT id FROM provincias", max_filas=7, max_segundos=15)
     assert len(exacto.filas) == 7
     assert not exacto.truncado
 
 
-def test_tiempo_maximo(engine):
+def test_tiempo_maximo(postgres):
     with pytest.raises(DBAPIError) as error:
-        ejecutar_consulta(engine, "SELECT pg_sleep(5)", max_filas=1, max_segundos=1)
+        ejecutar_consulta(postgres, "SELECT pg_sleep(5)", max_filas=1, max_segundos=1)
     assert error.value.orig.sqlstate == "57014"
 
 
-def test_esquema_incluye_relaciones_y_valores_permitidos(engine):
-    texto = describir_esquema(leer_esquema(engine))
+def test_esquema_incluye_relaciones_y_valores_permitidos(postgres):
+    texto = describir_esquema(leer_esquema(postgres))
     assert "FOREIGN KEY (cliente_id) REFERENCES clientes (id)" in texto
     assert "'anulada'" in texto
     assert "sinpe (SINPE Móvil)" in texto

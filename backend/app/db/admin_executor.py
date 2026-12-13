@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from sqlalchemy import Connection, Engine, inspect, text
 from sqlglot import exp, parse_one
 
+from app.db.bases import Base
 from app.db.executor import ejecutar_consulta
 from app.security.admin_validator import Operacion
 from app.security.validator import validar_consulta
@@ -43,7 +44,7 @@ def _limitar(conn: Connection, segundos: int) -> None:
 
 
 def estimar_impacto(
-    operacion: Operacion, lectura: Engine, admin: Engine, segundos: int
+    operacion: Operacion, lectura: Base, admin: Engine, segundos: int
 ) -> Impacto:
     """Nunca ejecuta la operación: cuenta con un SELECT o le pide el plan a la base."""
 
@@ -67,7 +68,7 @@ def estimar_impacto(
 
     # El plan también avisa ahora, y no después de aprobar, si hay un nombre mal escrito
     estimadas = _filas_segun_plan(operacion.sql, admin, segundos)
-    en_cadena = _tablas_en_cadena(raiz, operacion.objetivos[0].lower(), lectura)
+    en_cadena = _tablas_en_cadena(raiz, operacion.objetivos[0].lower(), lectura.engine)
     simple = isinstance(raiz, (exp.Update, exp.Delete)) and not any(
         raiz.args.get(a) for a in ("from_", "using", "with_"))
     if simple:

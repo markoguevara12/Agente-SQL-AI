@@ -6,12 +6,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError
 
 from app.agent.llm import ErrorIA, completar
 from app.agent.service import ErrorConsulta
-from app.config import get_settings
+from app.db.bases import Base
 from app.db.schema import describir_indices, leer_esquema
 from app.security.admin_validator import validar_administrador
 from app.security.audit import Auditor, Registro
@@ -66,9 +65,11 @@ class _RespuestaIA(BaseModel):
     index_sql: str | None = None
 
 
-def analizar(sql: str, pregunta: str | None, engine: Engine, auditar: Auditor) -> Analisis:
+def analizar(sql: str, pregunta: str | None, base: Base, auditar: Auditor) -> Analisis:
     """EXPLAIN ANALYZE ejecuta la consulta: lleva los mismos controles que cualquier otra."""
-    nombres = [t.nombre for t in leer_esquema(engine)]
+    if base.perfil.motor != "postgresql":
+        raise SQLNoPermitido("El análisis de rendimiento solo está disponible en PostgreSQL.")
+    nombres = [t.nombre for t in leer_esquema(base)]
     etiqueta = "[Plan]" + (f" {pregunta}" if pregunta else "")
     try:
         validado = validar_consulta(sql, nombres)
@@ -76,7 +77,7 @@ def analizar(sql: str, pregunta: str | None, engine: Engine, auditar: Auditor) -
         auditar(Registro(etiqueta, "rechazada", sql=sql, error=str(error)))
         raise
     try:
-        plan = _pedir_plan(validado, engine, get_settings().query_timeout_seconds)
+        plan = _pedir_plan(validado, base)
     except DBAPIError as error:
         codigo = getattr(error.orig, "sqlstate", None) or ""
         if not codigo or codigo.startswith("08"):
@@ -93,17 +94,15 @@ def analizar(sql: str, pregunta: str | None, engine: Engine, auditar: Auditor) -
             "{umbral}", str(UMBRAL_LENTA_MS))},
         {"role": "user", "content": f"Consulta:\n{validado}\n\nPlan ({total:.0f} ms):\n"
                                     f"{_como_texto(pasos)}\n\nÍndices:\n"
-                                    f"{describir_indices(engine, nombres)}"},
+                                    f"{describir_indices(base, nombres)}"},
     ]))
     sugerido = respuesta.index_sql if total >= UMBRAL_LENTA_MS else None
     return Analisis(pasos, total, respuesta.explanation, _validar_indice(sugerido, nombres))
 
 
-def _pedir_plan(sql: str, engine: Engine, segundos: int) -> dict[str, Any]:
-    with engine.connect() as conn:
-        conn.execute(text("SET TRANSACTION READ ONLY"))
-        conn.execute(text("SELECT set_config('statement_timeout', :t, true)"),
-                     {"t": str(segundos * 1000)})
+def _pedir_plan(sql: str, base: Base) -> dict[str, Any]:
+    with base.engine.connect() as conn:
+        base.motor.limitar(conn, base.max_segundos)
         [[plan]] = conn.execution_options(no_parameters=True).exec_driver_sql(
             f"EXPLAIN (ANALYZE, FORMAT JSON) {sql}").all()
     return plan[0]

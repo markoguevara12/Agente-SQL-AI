@@ -1,3 +1,12 @@
+/** Base conectada, según los perfiles del backend. */
+export type Database = {
+  name: string;
+  label: string;
+  engine: "postgresql" | "oracle" | "mysql" | "sqlserver";
+  /** Su perfil permite el modo administrador. */
+  admin: boolean;
+};
+
 export type Cell = string | number | boolean | null;
 
 export type QueryResult = {

@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from "react";
 
 /** Guarda la pregunta y su SQL en este navegador, nunca los resultados. */
-export type HistoryEntry = { question: string; sql: string; date: string };
+export type HistoryEntry = { question: string; sql: string; date: string; database: string };
 
 const KEY = "agente-sql:historial";
-const MAX_ENTRIES = 50;
+const MAX_ENTRIES = 50; // entre todas las bases
+// Las entradas guardadas antes de tener varias bases son todas de PostgreSQL
+const ORIGINAL_DATABASE = "postgresql";
 const EMPTY: HistoryEntry[] = [];
 
 const listeners = new Set<() => void>();
@@ -15,7 +17,9 @@ function read(): HistoryEntry[] {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]");
     cache = Array.isArray(stored)
-      ? stored.filter((e) => typeof e?.question === "string" && typeof e?.sql === "string")
+      ? stored
+          .filter((e) => typeof e?.question === "string" && typeof e?.sql === "string")
+          .map((e) => ({ ...e, database: e.database ?? ORIGINAL_DATABASE }))
       : [];
   } catch {
     cache = []; // almacenamiento bloqueado o dañado: se sigue sin historial
@@ -47,17 +51,19 @@ function subscribe(listener: () => void) {
   };
 }
 
-export function useHistory() {
-  return useSyncExternalStore(subscribe, read, () => EMPTY);
+/** El SQL guardado solo sirve en el motor donde corrió: cada base tiene su historial. */
+export function useHistory(database: string) {
+  const entries = useSyncExternalStore(subscribe, read, () => EMPTY);
+  return entries.filter((e) => e.database === database);
 }
 
-export function addToHistory(question: string, sql: string) {
+export function addToHistory(database: string, question: string, sql: string) {
   // Una entrada por pregunta, con el último SQL que funcionó
-  const others = read().filter((e) => e.question !== question);
-  const entry = { question, sql, date: new Date().toISOString() };
+  const others = read().filter((e) => e.question !== question || e.database !== database);
+  const entry = { question, sql, database, date: new Date().toISOString() };
   write([entry, ...others].slice(0, MAX_ENTRIES));
 }
 
-export function clearHistory() {
-  write([]);
+export function clearHistory(database: string) {
+  write(read().filter((e) => e.database !== database));
 }

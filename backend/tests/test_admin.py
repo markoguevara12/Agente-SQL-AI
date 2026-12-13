@@ -1,6 +1,7 @@
 """Flujo completo contra la base real, siempre sobre una tabla propia que se borra al final."""
 
 import json
+from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -11,6 +12,7 @@ from app.agent import admin as flujo
 from app.agent import plan_analyzer
 from app.agent.llm import LimiteIA
 from app.api.ask import get_auditor
+from app.api.status import get_base
 from app.config import Settings, get_settings
 from app.db.engine import get_admin_engine
 from app.db.schema import leer_esquema
@@ -40,9 +42,9 @@ def registros():
 
 
 @pytest.fixture
-def base(engine, ajustes, registros, monkeypatch):
+def base(postgres, ajustes, registros, monkeypatch):
     """Tabla de prueba con tres filas, y una IA que solo explica."""
-    admin = get_admin_engine()
+    admin = get_admin_engine(postgres.perfil)
     try:
         with admin.begin() as conn:
             conn.execute(text(f"DROP TABLE IF EXISTS {TABLA}_hija, {TABLA}"))
@@ -197,6 +199,23 @@ def test_un_nombre_mal_escrito_se_avisa_antes_de_aprobar(base, registros):
     assert registros[-1].estado == "error"
 
 
+def test_no_se_aprueba_sobre_otra_base(base, postgres):
+    p = proponer(f"UPDATE {TABLA} SET n = 9 WHERE id = 1").json()
+    otra = replace(postgres, perfil=replace(postgres.perfil, nombre="otra"))
+    app.dependency_overrides[get_base] = lambda: otra
+    try:
+        assert aprobar(p).status_code == 410
+    finally:
+        app.dependency_overrides.pop(get_base)
+    assert valores(base) == [1, 2, 3]
+
+
+def test_un_perfil_de_consulta_no_admite_cambios(base):
+    respuesta = client.post("/admin/proposals?base=oracle",
+                            json={"request": "pedido", "sql": "DELETE FROM pagos"})
+    assert respuesta.status_code == 403
+
+
 # --- Con IA ---
 
 def test_la_ia_propone_y_corrige_una_vez(base, monkeypatch):
@@ -225,9 +244,6 @@ def test_sin_explicacion_la_propuesta_sigue(base, monkeypatch):
 # --- Permisos reales del usuario administrador ---
 
 @pytest.mark.parametrize("sentencia", [
-    "SELECT * FROM auditoria.ejecuciones",
-    "DELETE FROM auditoria.ejecuciones",
-    "DROP TABLE auditoria.ejecuciones",
     "CREATE ROLE intruso",
     "ALTER ROLE agente_admin SUPERUSER",
     "SET ROLE pura_vida_owner",

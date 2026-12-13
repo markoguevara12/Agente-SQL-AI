@@ -6,7 +6,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Engine, text
+from app.db.bases import Base
 
 
 @dataclass(frozen=True)
@@ -27,12 +27,14 @@ def _a_json(valor: Any) -> Any:
     return str(valor)
 
 
-def ejecutar_consulta(engine: Engine, sql: str, max_filas: int, max_segundos: int) -> Resultado:
+def ejecutar_consulta(
+    base: Base, sql: str, max_filas: int | None = None, max_segundos: int | None = None
+) -> Resultado:
+    """Sin límites explícitos, usa los del perfil."""
+    max_filas = max_filas or base.max_filas
     inicio = time.perf_counter()
-    with engine.connect() as conn:
-        conn.execute(text("SET TRANSACTION READ ONLY"))
-        conn.execute(text("SELECT set_config('statement_timeout', :ms, true)"),
-                     {"ms": str(max_segundos * 1000)})
+    with base.engine.connect() as conn:
+        base.motor.limitar(conn, max_segundos or base.max_segundos)
         # stream_results usa un cursor del servidor: no trae a memoria más que el tope.
         # no_parameters evita que un % dentro de un LIKE se tome como parámetro.
         cursor = conn.execution_options(

@@ -10,7 +10,7 @@ from app.agent.admin import (
 )
 from app.api.ask import AuditorDep, QueryResponse, Question, Sql, a_respuesta, traducir_errores
 from app.api.errors import http_error
-from app.api.status import ReadonlyEngine
+from app.api.status import BaseDep
 from app.config import get_settings
 from app.db.engine import get_admin_engine
 from app.security.admin_access import exigir_administrador
@@ -18,7 +18,14 @@ from app.security.admin_access import exigir_administrador
 publico = APIRouter(prefix="/admin")
 router = APIRouter(prefix="/admin", dependencies=[Depends(exigir_administrador)])
 
-AdminEngine = Annotated[Engine, Depends(get_admin_engine)]
+
+def engine_de_administrador(base: BaseDep) -> Engine:
+    if base.perfil.modo != "administrador":
+        raise http_error(403, f"{base.perfil.etiqueta} solo permite el modo consulta.")
+    return get_admin_engine(base.perfil)
+
+
+AdminEngine = Annotated[Engine, Depends(engine_de_administrador)]
 T = TypeVar("T")
 
 
@@ -81,7 +88,7 @@ def session() -> AdminStatus:
 
 @router.post("/proposals")
 def create(
-    body: ProposalRequest, lectura: ReadonlyEngine, admin: AdminEngine, auditar: AuditorDep
+    body: ProposalRequest, lectura: BaseDep, admin: AdminEngine, auditar: AuditorDep
 ) -> ProposalResponse:
     p = _traducir(lambda: proponer(body.request, body.sql, lectura, admin, auditar))
     return ProposalResponse(
@@ -96,7 +103,7 @@ def create(
 
 @router.post("/proposals/{proposal_id}/approve")
 def approve(
-    proposal_id: str, body: ApprovalRequest, lectura: ReadonlyEngine, admin: AdminEngine,
+    proposal_id: str, body: ApprovalRequest, lectura: BaseDep, admin: AdminEngine,
     auditar: AuditorDep,
 ) -> ExecutionResponse:
     e = _traducir(lambda: aprobar(proposal_id, body.approved_by, body.confirmation, lectura,
@@ -108,5 +115,5 @@ def approve(
 
 
 @router.post("/proposals/{proposal_id}/reject", status_code=204)
-def reject(proposal_id: str, auditar: AuditorDep) -> None:
-    _traducir(lambda: rechazar(proposal_id, auditar))
+def reject(proposal_id: str, lectura: BaseDep, auditar: AuditorDep) -> None:
+    _traducir(lambda: rechazar(proposal_id, lectura, auditar))

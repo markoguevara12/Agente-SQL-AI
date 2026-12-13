@@ -7,21 +7,18 @@ import logging
 import time
 from dataclasses import dataclass
 
-from sqlalchemy import Engine
 from sqlalchemy.exc import DBAPIError
 
 from app.agent.llm import ErrorIA
 from app.agent.sql_generator import Anterior, PreguntaSinRespuesta, generar_sql
-from app.config import get_settings
+from app.db.bases import Base
 from app.db.executor import Resultado, ejecutar_consulta
+from app.db.motores import clasificar
 from app.db.schema import describir_esquema, leer_esquema
-from app.security.audit import Auditor, ErrorAuditoria, Registro
+from app.security.audit import Auditor, Registro
 from app.security.validator import SQLNoPermitido, validar_consulta
 
 logger = logging.getLogger(__name__)
-
-TIEMPO_AGOTADO = "57014"
-SIN_PERMISO = "42501"
 
 
 class ErrorConsulta(Exception):
@@ -44,20 +41,20 @@ class Respuesta:
 
 
 def responder(
-    pregunta: str, engine: Engine, auditar: Auditor, anterior: Anterior | None = None
+    pregunta: str, base: Base, auditar: Auditor, anterior: Anterior | None = None
 ) -> Respuesta:
     """Genera el SQL con la IA y lo ejecuta. Si falla por sintaxis, la IA lo corrige una vez."""
-    esquema = describir_esquema(leer_esquema(engine))
+    esquema = describir_esquema(leer_esquema(base))
     intento_fallido = None
     while True:
         try:
-            generado = generar_sql(pregunta, esquema, "PostgreSQL", anterior, intento_fallido)
+            generado = generar_sql(pregunta, esquema, base.motor, anterior, intento_fallido)
         except (PreguntaSinRespuesta, ErrorIA) as error:
             estado = "error" if isinstance(error, ErrorIA) else "rechazada"
             auditar(Registro(pregunta, estado, error=str(error)))
             raise
         try:
-            return _validar_y_ejecutar(pregunta, generado, engine, auditar)
+            return _validar_y_ejecutar(pregunta, generado, base, auditar)
         except ErrorConsulta as error:
             if not error.detalle_sql:
                 raise
@@ -68,12 +65,12 @@ def responder(
 
 
 def ejecutar_editado(
-    sql: str, pregunta: str | None, engine: Engine, auditar: Auditor
+    sql: str, pregunta: str | None, base: Base, auditar: Auditor
 ) -> Respuesta:
     """Corre SQL escrito o editado por el usuario, con los mismos controles que el de la IA."""
     etiqueta = "[SQL manual]" + (f" {pregunta}" if pregunta else "")
     try:
-        return _validar_y_ejecutar(etiqueta, sql, engine, auditar)
+        return _validar_y_ejecutar(etiqueta, sql, base, auditar)
     except ErrorConsulta as error:
         if not error.detalle_sql:
             raise
@@ -81,43 +78,36 @@ def ejecutar_editado(
 
 
 def _validar_y_ejecutar(
-    pregunta: str, sql_original: str, engine: Engine, auditar: Auditor
+    pregunta: str, sql_original: str, base: Base, auditar: Auditor
 ) -> Respuesta:
-    settings = get_settings()
     try:
-        sql = validar_consulta(sql_original, [t.nombre for t in leer_esquema(engine)])
+        sql = validar_consulta(sql_original, [t.nombre for t in leer_esquema(base)],
+                               base.motor.dialecto, base.esquemas)
     except SQLNoPermitido as error:
         auditar(Registro(pregunta, "rechazada", sql=sql_original, error=str(error)))
         raise
 
     inicio = time.perf_counter()
     try:
-        resultado = ejecutar_consulta(
-            engine, sql, settings.query_max_rows, settings.query_timeout_seconds)
+        resultado = ejecutar_consulta(base, sql)
     except DBAPIError as error:
-        codigo = getattr(error.orig, "sqlstate", None) or ""
-        sin_conexion = not codigo or codigo.startswith("08")
-        detalle = None if sin_conexion else error.orig.diag.message_primary
+        fallo = clasificar(base.perfil.motor, error)
+        sin_conexion = fallo.tipo == "conexion"
         registro = Registro(
             pregunta, "error", sql=sql,
             duracion_ms=round((time.perf_counter() - inicio) * 1000),
-            error="Sin conexión con la base" if sin_conexion else f"{codigo}: {detalle}",
+            error="Sin conexión con la base" if sin_conexion
+            else f"{fallo.codigo}: {fallo.detalle}",
         )
-        if sin_conexion:
-            try:
-                auditar(registro)
-            except ErrorAuditoria:
-                pass  # la misma base está caída: se informa el error original
-            raise
         auditar(registro)
-        logger.warning("La base rechazó el SQL (SQLSTATE %s)", codigo)
-        if codigo == TIEMPO_AGOTADO:
+        if sin_conexion:
+            raise
+        logger.warning("La base rechazó el SQL (%s)", fallo.codigo)
+        if fallo.tipo == "tiempo":
             raise ErrorConsulta(
-                f"La consulta superó el máximo de {settings.query_timeout_seconds} segundos.",
-                sql) from error
-        es_de_sintaxis = codigo.startswith("42") and codigo != SIN_PERMISO
+                f"La consulta superó el máximo de {base.max_segundos} segundos.", sql) from error
         raise ErrorConsulta("La base no pudo completar la consulta.", sql,
-                            detalle if es_de_sintaxis else None) from error
+                            fallo.detalle if fallo.tipo == "sintaxis" else None) from error
 
     auditar(Registro(pregunta, "ejecutada", sql=sql, duracion_ms=resultado.duracion_ms,
                      filas=len(resultado.filas)))

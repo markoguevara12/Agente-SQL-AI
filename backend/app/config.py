@@ -18,9 +18,8 @@ class Settings(BaseSettings):
 
     postgres_host: str = "127.0.0.1"
     postgres_port: int = 5432
-    postgres_db: str
-    postgres_readonly_user: str
-    postgres_readonly_password: SecretStr
+    # Base propia: auditoría y perfiles. Las bases conectadas salen de esos perfiles.
+    app_db: str = "agente_app"
     postgres_audit_user: str
     postgres_audit_password: SecretStr
 
@@ -48,8 +47,14 @@ class Settings(BaseSettings):
 
     def llm_api_key(self) -> str | None:
         """Busca <PROVEEDOR>_API_KEY. Ollama no usa clave."""
-        nombre = f"{self.llm_provider.upper()}_API_KEY"
-        return os.environ.get(nombre) or dotenv_values(RAIZ / ".env").get(nombre) or None
+        clave = leer_secreto(f"{self.llm_provider.upper()}_API_KEY")
+        return clave.get_secret_value() if clave else None
+
+
+def leer_secreto(variable: str) -> SecretStr | None:
+    """Variables cuyo nombre se conoce recién al usarlas: según el proveedor o el perfil."""
+    valor = os.environ.get(variable) or dotenv_values(RAIZ / ".env").get(variable)
+    return SecretStr(valor) if valor else None
 
 
 @lru_cache

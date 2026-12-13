@@ -14,6 +14,7 @@ from app.agent.service import ErrorConsulta
 from app.agent.sql_generator import SIN_RESPUESTA, PreguntaSinRespuesta, extraer_sql
 from app.config import get_settings
 from app.db.admin_executor import CambioElImpacto, Impacto, ejecutar_operacion, estimar_impacto
+from app.db.bases import Base
 from app.db.executor import Resultado, ejecutar_consulta
 from app.db.schema import describir_esquema, describir_indices, leer_esquema
 from app.security.admin_validator import Operacion, validar_administrador
@@ -69,6 +70,7 @@ class ConfirmacionIncorrecta(Exception):
 
 @dataclass(frozen=True)
 class Propuesta:
+    base: str
     pedido: str
     operacion: Operacion
     impacto: Impacto
@@ -100,7 +102,7 @@ _candado = Lock()
 
 
 def proponer(
-    pedido: str, sql: str | None, lectura: Engine, admin: Engine, auditar: Auditor
+    pedido: str, sql: str | None, lectura: Base, admin: Engine, auditar: Auditor
 ) -> Propuesta:
     """Arma una propuesta con IA, o a partir del SQL que escribió el usuario. No ejecuta nada."""
     tablas = leer_esquema(lectura)
@@ -129,7 +131,8 @@ def proponer(
             generado = _generar(pedido, mensajes, auditar)
             operacion, impacto = _revisar(pedido, generado, nombres, lectura, admin, auditar)
 
-    propuesta = Propuesta(pedido, operacion, impacto, _explicar(pedido, operacion.sql, esquema))
+    propuesta = Propuesta(lectura.perfil.nombre, pedido, operacion, impacto,
+                          _explicar(pedido, operacion.sql, esquema))
     auditar(propuesta.registro("propuesta"))
     with _candado:
         _descartar_vencidas()
@@ -139,10 +142,10 @@ def proponer(
 
 def aprobar(
     propuesta_id: str, aprobado_por: str, confirmacion: str,
-    lectura: Engine, admin: Engine, auditar: Auditor,
+    lectura: Base, admin: Engine, auditar: Auditor,
 ) -> Ejecucion:
     with _candado:
-        propuesta = _buscar(propuesta_id)
+        propuesta = _buscar(propuesta_id, lectura.perfil.nombre)
         if propuesta.confirmacion and confirmacion.strip() != propuesta.confirmacion:
             raise ConfirmacionIncorrecta(
                 f"Para aprobar, escribí exactamente: {propuesta.confirmacion}")
@@ -179,16 +182,16 @@ def aprobar(
     return ejecucion
 
 
-def rechazar(propuesta_id: str, auditar: Auditor) -> None:
+def rechazar(propuesta_id: str, lectura: Base, auditar: Auditor) -> None:
     with _candado:
-        propuesta = _buscar(propuesta_id)
+        propuesta = _buscar(propuesta_id, lectura.perfil.nombre)
         del _pendientes[propuesta_id]
     auditar(propuesta.registro("rechazada", error="Rechazada por el usuario"))
 
 
-def _buscar(propuesta_id: str) -> Propuesta:
+def _buscar(propuesta_id: str, base: str) -> Propuesta:
     _descartar_vencidas()
-    if propuesta_id not in _pendientes:
+    if propuesta_id not in _pendientes or _pendientes[propuesta_id].base != base:
         raise PropuestaInvalida("La propuesta venció o ya se usó. Volvé a generarla.")
     return _pendientes[propuesta_id]
 
@@ -209,7 +212,7 @@ def _generar(pedido: str, mensajes: list[dict[str, str]], auditar: Auditor) -> s
 
 
 def _revisar(
-    pedido: str, sql: str, nombres: list[str], lectura: Engine, admin: Engine, auditar: Auditor
+    pedido: str, sql: str, nombres: list[str], lectura: Base, admin: Engine, auditar: Auditor
 ) -> tuple[Operacion, Impacto]:
     base = Registro(pedido, "rechazada", sql=sql, modo="administrador")
     try:
@@ -219,7 +222,7 @@ def _revisar(
         raise
     try:
         impacto = estimar_impacto(
-            operacion, lectura, admin, get_settings().query_timeout_seconds)
+            operacion, lectura, admin, lectura.max_segundos)
     except DBAPIError as error:
         codigo = getattr(error.orig, "sqlstate", None) or ""
         if not codigo or codigo.startswith("08"):
@@ -247,11 +250,11 @@ def _explicar(pedido: str, sql: str, esquema: str) -> str | None:
         return None
 
 
-def _ejecutar(propuesta: Propuesta, lectura: Engine, admin: Engine) -> Ejecucion:
+def _ejecutar(propuesta: Propuesta, lectura: Base, admin: Engine) -> Ejecucion:
     settings = get_settings()
     if propuesta.operacion.tipo == "lectura":
-        resultado = ejecutar_consulta(lectura, propuesta.operacion.sql, settings.query_max_rows,
-                                      settings.admin_timeout_seconds)
+        resultado = ejecutar_consulta(lectura, propuesta.operacion.sql,
+                                      max_segundos=settings.admin_timeout_seconds)
         return Ejecucion(None, resultado.duracion_ms, resultado)
     filas, duracion = ejecutar_operacion(
         propuesta.operacion, propuesta.impacto, admin, settings.admin_timeout_seconds)

@@ -11,9 +11,9 @@ from sqlalchemy.exc import SQLAlchemyError
 logger = logging.getLogger(__name__)
 
 INSERTAR = text("""
-    INSERT INTO auditoria.ejecuciones
-        (pregunta, sql, modo, estado, aprobado_por, duracion_ms, filas, error, propuesta_id)
-    VALUES (:pregunta, :sql, :modo, :estado, :aprobado_por, :duracion_ms, :filas, :error,
+    INSERT INTO ejecuciones
+        (base, pregunta, sql, modo, estado, aprobado_por, duracion_ms, filas, error, propuesta_id)
+    VALUES (:base, :pregunta, :sql, :modo, :estado, :aprobado_por, :duracion_ms, :filas, :error,
             CAST(:propuesta_id AS uuid))
 """)
 
@@ -39,18 +39,19 @@ class Registro:
 Auditor = Callable[[Registro], None]
 
 
-def insertar(conn: Connection, registro: Registro) -> None:
+def insertar(conn: Connection, registro: Registro, base: str) -> None:
     # PostgreSQL no admite el carácter nulo: sin esto, incluirlo evitaría el registro
     valores = {c: v.replace("\x00", "") if isinstance(v, str) else v
                for c, v in asdict(registro).items()}
-    conn.execute(INSERTAR, valores)
+    conn.execute(INSERTAR, valores | {"base": base})
 
 
-def crear_auditor(engine: Engine) -> Auditor:
+def crear_auditor(engine: Engine, base: str) -> Auditor:
+    """Registra en la base propia de la app lo que se hizo sobre la base conectada."""
     def auditar(registro: Registro) -> None:
         try:
             with engine.begin() as conn:
-                insertar(conn, registro)
+                insertar(conn, registro, base)
         except SQLAlchemyError as error:
             logger.error("No se pudo guardar la auditoría: %s", type(error).__name__)
             raise ErrorAuditoria("No se pudo registrar la consulta en la auditoría.") from error

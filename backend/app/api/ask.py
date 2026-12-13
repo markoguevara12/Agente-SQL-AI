@@ -3,16 +3,17 @@ from typing import Annotated, Any, TypeVar
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, StringConstraints
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DBAPIError
 
 from app.agent.llm import ErrorIA, LimiteIA
 from app.agent.plan_analyzer import analizar
 from app.agent.service import ErrorConsulta, ejecutar_editado, responder
 from app.agent.sql_generator import Anterior, PreguntaSinRespuesta
 from app.api.errors import http_error
-from app.api.status import ReadonlyEngine, sin_conexion
+from app.api.status import BaseDep, sin_conexion
 from app.config import get_settings
-from app.db.engine import get_audit_engine
+from app.db.descripciones import DescripcionesInvalidas
+from app.db.engine import get_app_engine
 from app.db.executor import Resultado
 from app.security.audit import Auditor, ErrorAuditoria, crear_auditor
 from app.security.validator import SQLNoPermitido
@@ -21,8 +22,8 @@ router = APIRouter()
 T = TypeVar("T")
 
 
-def get_auditor() -> Auditor:
-    return crear_auditor(get_audit_engine())
+def get_auditor(base: BaseDep) -> Auditor:
+    return crear_auditor(get_app_engine(), base.perfil.nombre)
 
 
 AuditorDep = Annotated[Auditor, Depends(get_auditor)]
@@ -96,29 +97,31 @@ def traducir_errores(accion: Callable[[], T]) -> T:
         raise http_error(422, str(error), error.sql) from error
     except ErrorAuditoria as error:
         raise http_error(503, str(error)) from error
-    except OperationalError as error:
+    except DescripcionesInvalidas as error:
+        raise http_error(500, str(error)) from error
+    except DBAPIError as error:
         raise sin_conexion(error) from error
 
 
 @router.post("/ask")
-def ask(body: AskRequest, engine: ReadonlyEngine, auditar: AuditorDep) -> QueryResponse:
+def ask(body: AskRequest, base: BaseDep, auditar: AuditorDep) -> QueryResponse:
     anterior = Anterior(body.previous.question, body.previous.sql) if body.previous else None
-    respuesta = traducir_errores(lambda: responder(body.question, engine, auditar, anterior))
+    respuesta = traducir_errores(lambda: responder(body.question, base, auditar, anterior))
     return a_respuesta(respuesta.sql, respuesta.resultado)
 
 
 @router.post("/execute")
-def execute(body: ExecuteRequest, engine: ReadonlyEngine, auditar: AuditorDep) -> QueryResponse:
+def execute(body: ExecuteRequest, base: BaseDep, auditar: AuditorDep) -> QueryResponse:
     """Corre SQL editado por el usuario. No usa la IA."""
     respuesta = traducir_errores(
-        lambda: ejecutar_editado(body.sql, body.question, engine, auditar))
+        lambda: ejecutar_editado(body.sql, body.question, base, auditar))
     return a_respuesta(respuesta.sql, respuesta.resultado)
 
 
 @router.post("/plan")
-def plan(body: ExecuteRequest, engine: ReadonlyEngine, auditar: AuditorDep) -> PlanResponse:
+def plan(body: ExecuteRequest, base: BaseDep, auditar: AuditorDep) -> PlanResponse:
     """Explica por qué tarda una consulta y sugiere un índice si ayuda."""
-    analisis = traducir_errores(lambda: analizar(body.sql, body.question, engine, auditar))
+    analisis = traducir_errores(lambda: analizar(body.sql, body.question, base, auditar))
     return PlanResponse(
         explanation=analisis.explicacion,
         total_ms=analisis.total_ms,
@@ -126,5 +129,5 @@ def plan(body: ExecuteRequest, engine: ReadonlyEngine, auditar: AuditorDep) -> P
                         rows=p.filas, estimated_rows=p.filas_estimadas, ms=p.ms)
                for p in analisis.pasos],
         index_sql=analisis.indice_sql,
-        can_propose=get_settings().admin_enabled,
+        can_propose=get_settings().admin_enabled and base.perfil.modo == "administrador",
     )

@@ -5,7 +5,7 @@ import { askQuestion, executeSql, QueryError } from "@/lib/client";
 import { downloadCsv } from "@/lib/csv";
 import { questionHandoff } from "@/lib/handoff";
 import { addToHistory, clearHistory, useHistory } from "@/lib/history";
-import type { QueryResult } from "@/lib/types";
+import type { Database, QueryResult } from "@/lib/types";
 import { PlanPanel } from "./plan-panel";
 import { ResultChart } from "./result-chart";
 import { ResultTable } from "./result-table";
@@ -39,7 +39,15 @@ function describeResult(result: QueryResult) {
   return `${rows} en ${result.duration_ms.toLocaleString("es-CR")} ms.${more}`;
 }
 
-function TurnView({ turn, onRun }: { turn: Turn; onRun: (sql: string) => void }) {
+function TurnView({
+  turn,
+  canAnalyze,
+  onRun,
+}: {
+  turn: Turn;
+  canAnalyze: boolean;
+  onRun: (sql: string) => void;
+}) {
   const { result } = turn;
   return (
     <article className="mb-8 border-b border-line pb-8" aria-busy={turn.busy}>
@@ -76,17 +84,18 @@ function TurnView({ turn, onRun }: { turn: Turn; onRun: (sql: string) => void })
           onRun={onRun}
         />
       )}
-      {turn.sql && result && !turn.busy && (
+      {canAnalyze && turn.sql && result && !turn.busy && (
         <PlanPanel key={`plan ${turn.sql}`} sql={turn.sql} question={turn.question} />
       )}
     </article>
   );
 }
 
-export function Chat() {
+export function Chat({ database }: { database: Database | null }) {
+  const databaseName = database?.name ?? "";
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
-  const history = useHistory();
+  const history = useHistory(databaseName);
   const nextId = useRef(1);
   const lastTurn = useRef<HTMLDivElement>(null);
   const busy = turns.some((turn) => turn.busy);
@@ -115,7 +124,7 @@ export function Chat() {
     try {
       const result = await request();
       update(id, { busy: false, result, sql: result.sql, error: null });
-      addToHistory(text, result.sql);
+      addToHistory(databaseName, text, result.sql);
     } catch (error) {
       const known = error instanceof QueryError ? error : null;
       update(id, {
@@ -182,7 +191,7 @@ export function Chat() {
                 </li>
               ))}
             </ul>
-            <button type="button" onClick={clearHistory} className="button-quiet mt-3">
+            <button type="button" onClick={() => clearHistory(databaseName)} className="button-quiet mt-3">
               Borrar historial
             </button>
           </>
@@ -216,7 +225,12 @@ export function Chat() {
               // El último turno ocupa la pantalla: así queda arriba aunque la respuesta tarde
               className="scroll-mt-6 last:min-h-[calc(100dvh-8rem)]"
             >
-              <TurnView turn={turn} onRun={(sql) => runEdited(turn, sql)} />
+              <TurnView
+                turn={turn}
+                // El análisis de planes solo está hecho para PostgreSQL
+                canAnalyze={database?.engine === "postgresql"}
+                onRun={(sql) => runEdited(turn, sql)}
+              />
             </div>
           ))}
         </div>

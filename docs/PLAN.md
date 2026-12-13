@@ -64,7 +64,8 @@ Regla base: la IA propone y una persona aprueba. Nada con riesgo se ejecuta sin 
 - Validación antes de ejecutar: sqlglot bloquea DROP, TRUNCATE, GRANT y múltiples sentencias en modo consulta.
 - Límites: tiempo máximo por consulta y tope de filas devueltas.
 - Confirmación en modo administrador: se muestra el SQL, una explicación en español de qué hará y las tablas afectadas. Las operaciones destructivas piden escribir una confirmación.
-- Registro de auditoría: quién preguntó, qué SQL se generó, si se aprobó y el resultado.
+- Registro de auditoría: quién preguntó, qué SQL se generó, si se aprobó y el resultado. Se guarda en la base propia de la app (`agente_app`), nunca en una base conectada.
+- Base propia `agente_app` (en el mismo PostgreSQL, separada de `pura_vida`): guarda auditoría, reglas de negocio y perfiles de conexión. Las bases conectadas solo se leen.
 - Credenciales fuera del código (variables de entorno). Al modelo solo se le envía el esquema y la pregunta, nunca datos sensibles.
 - Protección contra prompt injection: el texto de las celdas nunca se trata como instrucciones.
 
@@ -90,7 +91,7 @@ Al conectarse a una base, el agente arma un diagrama de tablas y relaciones para
 
 Datos que la base no dice y que el usuario le enseña al agente, por cada base conectada. Ejemplo: "para deck, próximo a agotarse es menos de 20 unidades".
 
-- Se guardan en la base propia de la app, nunca en la base conectada (que es de solo lectura).
+- Se guardan en la base propia de la app (`agente_app`), nunca en la base conectada (que es de solo lectura).
 - Grupos definidos por el usuario: un nombre (por ejemplo "Deck") con una lista de códigos de producto o un patrón (por ejemplo, todos los códigos que empiezan con un prefijo), para que los productos nuevos entren solos.
 - Cada regla tiene: base conectada, a qué aplica (grupo o código específico), tipo (por ejemplo, stock mínimo, cliente inactivo, venta grande) y valor. La regla de un código tiene prioridad sobre la de su grupo.
 - El agente carga las reglas de la base antes de generar el SQL y las incluye en el prompt junto con el esquema.
@@ -140,8 +141,11 @@ Cada etapa termina con algo que funciona. Total estimado: unas tres o cuatro sem
    Entregable: un usuario nuevo entiende la base sin escribir SQL.
 6. **Modo administrador (2 días):** panel de aprobación con explicación e impacto, y análisis de planes de ejecución.
    Entregable: proponer, aprobar y ejecutar con registro.
-7. **Multi-base y reglas de negocio (4–5 días):** perfiles de conexión, Oracle Database Free, MySQL y SQL Server en Docker, dialectos, archivo de descripciones y reglas de negocio opcionales por base (grupos de códigos, stock mínimo y otras).
-   Entregable: la misma pregunta funciona en PostgreSQL, Oracle, MySQL y SQL Server, y una regla creada desde el chat cambia la respuesta de "¿qué está por agotarse?".
+7. **Multi-base y reglas de negocio (4–5 días), en dos partes:**
+   - **7a, multi-base:** base propia `agente_app` (se mueve ahí la auditoría desde `pura_vida`), perfiles de conexión, Oracle Database Free (imagen `gvenzl/oracle-free` slim), MySQL y SQL Server en Docker, dialectos y descripciones en YAML. Se levanta y prueba un motor a la vez por memoria.
+     Entregable: la misma pregunta funciona en PostgreSQL, Oracle, MySQL y SQL Server (pruebas por turnos).
+   - **7b, reglas de negocio:** grupos de códigos, reglas por base guardadas en `agente_app`, creación desde el chat con confirmación y pantalla para editarlas.
+     Entregable: una regla creada desde el chat cambia la respuesta de "¿qué está por agotarse?".
 8. **Servidor MCP (1–2 días):** herramientas del agente expuestas por MCP y prueba desde Claude.
    Entregable: Claude consulta la base a través del agente.
 9. **Despliegue y portafolio (2–3 días):** frontend en Vercel; backend y PostgreSQL con Docker en una máquina de Oracle Cloud Always Free con HTTPS; despliegue automático con GitHub Actions; README con capturas, video corto mostrando los cuatro motores y sección tipo Storybook en el portafolio 3D.

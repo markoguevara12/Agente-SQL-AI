@@ -1,15 +1,27 @@
 import pytest
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DBAPIError
 
-from app.db.engine import get_readonly_engine
+from app.db.bases import abrir, listar_perfiles
+from app.db.engine import get_app_engine
+
+
+def abrir_perfil(nombre):
+    """Abre la base de un perfil real, o salta la prueba si ese motor está apagado."""
+    try:
+        perfil = next(p for p in listar_perfiles(get_app_engine()) if p.nombre == nombre)
+        base = abrir(perfil)
+        base.engine.connect().close()
+    except DBAPIError:
+        pytest.skip(f"{nombre} no responde: levantalo con Docker Compose")
+    return base
 
 
 @pytest.fixture(scope="session")
-def engine():
-    """Base real de Docker. Sin ella, las pruebas de integración se saltan."""
-    engine = get_readonly_engine()
-    try:
-        engine.connect().close()
-    except OperationalError:
-        pytest.skip("PostgreSQL no responde: corré `docker compose up -d`")
-    return engine
+def postgres():
+    """Base real de Docker, con su perfil."""
+    return abrir_perfil("postgresql")
+
+
+@pytest.fixture(scope="session")
+def engine(postgres):
+    return postgres.engine

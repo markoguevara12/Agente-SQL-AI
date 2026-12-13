@@ -1,5 +1,18 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
 import { Chat } from "@/components/chat";
+import { readDatabases } from "@/lib/backend";
+
+async function LoadedChat() {
+  await connection();
+  const { current } = await readDatabases();
+  return <Chat database={current} />;
+}
 
 export default function Home() {
-  return <Chat />;
+  return (
+    <Suspense fallback={<p className="p-6 text-muted">Cargando…</p>}>
+      <LoadedChat />
+    </Suspense>
+  );
 }

@@ -1,11 +1,13 @@
 from fastapi import APIRouter
 from pydantic import BaseModel
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DBAPIError
 
 from app.agent.explainer import Explicacion, explicar_tabla
 from app.agent.llm import ErrorIA, LimiteIA
 from app.api.errors import http_error
-from app.api.status import ReadonlyEngine, sin_conexion
+from app.api.status import BaseDep, sin_conexion
+from app.db.bases import Base
+from app.db.descripciones import DescripcionesInvalidas
 from app.db.relations import listar_relaciones
 from app.db.schema import Tabla, describir_esquema, leer_esquema
 
@@ -38,16 +40,18 @@ class SchemaResponse(BaseModel):
     relations: list[Relation]
 
 
-def _leer(engine) -> tuple[Tabla, ...]:
+def _leer(base: Base) -> tuple[Tabla, ...]:
     try:
-        return leer_esquema(engine)
-    except OperationalError as error:
+        return leer_esquema(base)
+    except DBAPIError as error:
         raise sin_conexion(error) from error
+    except DescripcionesInvalidas as error:
+        raise http_error(500, str(error)) from error
 
 
 @router.get("/schema")
-def schema(engine: ReadonlyEngine) -> SchemaResponse:
-    tablas = _leer(engine)
+def schema(base: BaseDep) -> SchemaResponse:
+    tablas = _leer(base)
     return SchemaResponse(
         tables=[
             TableSchema(name=t.nombre, comment=t.comentario, columns=[
@@ -66,8 +70,8 @@ def schema(engine: ReadonlyEngine) -> SchemaResponse:
 
 
 @router.post("/tables/{name}/explain")
-def explain(name: str, engine: ReadonlyEngine) -> Explicacion:
-    tablas = _leer(engine)
+def explain(name: str, base: BaseDep) -> Explicacion:
+    tablas = _leer(base)
     if name not in {t.nombre for t in tablas}:
         raise http_error(404, "Esa tabla no existe.")
     try:

@@ -1,9 +1,28 @@
+import { cookies } from "next/headers";
+import { DATABASE_COOKIE } from "./database-cookie";
+import type { Database } from "./types";
+
 // Solo para código de servidor: el navegador no conoce la dirección del backend.
 export const API_URL = process.env.API_URL ?? "http://127.0.0.1:8000";
 
+/** Agrega la base elegida. Sin elección, el backend usa la primera de sus perfiles. */
+async function withDatabase(path: string) {
+  const chosen = (await cookies()).get(DATABASE_COOKIE)?.value;
+  return chosen ? `${path}?base=${encodeURIComponent(chosen)}` : path;
+}
+
+/** Las bases disponibles y la elegida, o null si lo elegido ya no existe. */
+export async function readDatabases() {
+  const databases = (await readBackend<Database[]>("/databases")) ?? [];
+  const chosen = (await cookies()).get(DATABASE_COOKIE)?.value;
+  const current = chosen ? databases.find((d) => d.name === chosen) : databases[0];
+  return { databases, current: current ?? null };
+}
+
 export async function readBackend<T>(path: string): Promise<T | null> {
+  const url = `${API_URL}${await withDatabase(path)}`;
   try {
-    const response = await fetch(`${API_URL}${path}`, { signal: AbortSignal.timeout(10_000) });
+    const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
     return response.ok ? await response.json() : null;
   } catch {
     return null;
@@ -11,8 +30,9 @@ export async function readBackend<T>(path: string): Promise<T | null> {
 }
 
 export async function forwardPost(path: string, request: Request) {
+  const url = `${API_URL}${await withDatabase(path)}`;
   try {
-    const response = await fetch(`${API_URL}${path}`, {
+    const response = await fetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
