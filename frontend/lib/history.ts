@@ -67,3 +67,12 @@ export function addToHistory(database: string, question: string, sql: string) {
 export function clearHistory(database: string) {
   write(read().filter((e) => e.database !== database));
 }
+
+const plain = (text: string) =>
+  text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+
+/** Todas las palabras, en cualquier orden y sin importar tildes ni mayúsculas. */
+export function searchHistory(entries: HistoryEntry[], query: string) {
+  const words = plain(query).split(/\s+/).filter(Boolean);
+  return entries.filter(({ question }) => words.every((word) => plain(question).includes(word)));
+}

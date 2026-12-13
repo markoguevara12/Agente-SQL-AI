@@ -14,7 +14,7 @@ export function SqlTokens({ sql }: { sql: string }) {
 
 export function SqlCode({ sql }: { sql: string }) {
   return (
-    <pre className="sql-text my-3 rounded-xl border border-line bg-code">
+    <pre className="sql-text my-3 rounded-2xl border border-line bg-code">
       <SqlTokens sql={sql} />
     </pre>
   );

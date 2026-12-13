@@ -73,7 +73,7 @@ export function TableDetails({
   const own = relations.filter((r) => r.table === table.name || r.target_table === table.name);
   return (
     <section aria-label={`Detalle de ${table.name}`}>
-      <h2 className="font-mono text-lg font-semibold">{table.name}</h2>
+      <h2 className="break-words font-mono text-lg font-semibold">{table.name}</h2>
       {table.comment && <p className="text-sm text-muted">{table.comment}</p>}
       <div className="mt-4" aria-live="polite">
         <ExplanationView state={explanation} onExplain={onExplain} onAsk={onAsk} />

@@ -43,7 +43,7 @@ function KeyForm({ onUnlock }: { onUnlock: (key: string) => void }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="max-w-sm">
+    <form onSubmit={handleSubmit} className="card mx-auto mt-[12dvh] max-w-md p-6">
       <label htmlFor="admin-key" className="mb-1 block font-medium">
         Clave de administrador
       </label>
@@ -252,7 +252,7 @@ export function AdminPanel() {
     if (key) propose(key, pending.request, pending.sql);
   });
   useEffect(() => {
-    if (key) proposalHandoff.receive((pending) => onHandoff(pending));
+    if (key) return proposalHandoff.receive((pending) => onHandoff(pending));
   }, [key]);
 
   if (!key) return <KeyForm onUnlock={setKey} />;
@@ -264,72 +264,79 @@ export function AdminPanel() {
   }
 
   return (
-    <>
-      <form onSubmit={handleSubmit}>
-        <label htmlFor="request" className="mb-1 block font-medium">
-          ¿Qué querés cambiar?
-        </label>
-        <textarea
-          id="request"
-          rows={2}
-          required
-          minLength={3}
-          maxLength={500}
-          value={request}
-          onChange={(event) => setRequest(event.target.value)}
-          placeholder="Subí 5% el precio de los productos de limpieza"
-          className="field"
-        />
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <button type="submit" disabled={busy} className="button-primary">
-            Preparar propuesta
-          </button>
-          <p className="text-sm text-muted">Nada se ejecuta hasta que lo aprobés.</p>
-        </div>
-      </form>
+    <div className="mt-6 grid gap-x-12 gap-y-10 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div>
+        <form onSubmit={handleSubmit}>
+          <label htmlFor="request" className="mb-1 block font-medium">
+            ¿Qué querés cambiar?
+          </label>
+          <textarea
+            id="request"
+            rows={2}
+            required
+            minLength={3}
+            maxLength={500}
+            value={request}
+            onChange={(event) => setRequest(event.target.value)}
+            placeholder="Subí 5% el precio de los productos de limpieza"
+            className="field"
+          />
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <button type="submit" disabled={busy} className="button-primary">
+              Preparar propuesta
+            </button>
+            <p className="text-sm text-muted">Nada se ejecuta hasta que lo aprobés.</p>
+          </div>
+        </form>
 
-      <div aria-live="polite">
-        {busy && !proposal && <p className="mt-4 text-muted">Preparando la propuesta…</p>}
-        {error && <p className="mt-4 text-danger">{error}</p>}
+        <div aria-live="polite">
+          {busy && !proposal && <p className="mt-4 text-muted">Preparando la propuesta…</p>}
+          {error && <p className="mt-4 text-danger">{error}</p>}
+        </div>
+
+        {proposal && (
+          <ProposalReview
+            key={proposal.id}
+            proposal={proposal}
+            busy={busy}
+            approver={approver}
+            onApproverChange={setApprover}
+            onApprove={(confirmation) =>
+              close(async (currentKey, current) => ({
+                proposal: current,
+                status: "done",
+                execution: await approveProposal(currentKey, current.id, {
+                  approved_by: approver,
+                  confirmation,
+                }),
+              }))
+            }
+            onReject={() =>
+              close(async (currentKey, current) => {
+                await rejectProposal(currentKey, current.id);
+                return { proposal: current, status: "rejected" };
+              })
+            }
+            onEdit={(sql) => propose(key, proposal.request, sql)}
+          />
+        )}
+
       </div>
 
-      {proposal && (
-        <ProposalReview
-          key={proposal.id}
-          proposal={proposal}
-          busy={busy}
-          approver={approver}
-          onApproverChange={setApprover}
-          onApprove={(confirmation) =>
-            close(async (currentKey, current) => ({
-              proposal: current,
-              status: "done",
-              execution: await approveProposal(currentKey, current.id, {
-                approved_by: approver,
-                confirmation,
-              }),
-            }))
-          }
-          onReject={() =>
-            close(async (currentKey, current) => {
-              await rejectProposal(currentKey, current.id);
-              return { proposal: current, status: "rejected" };
-            })
-          }
-          onEdit={(sql) => propose(key, proposal.request, sql)}
-        />
-      )}
-
-      {outcomes.length > 0 && (
-        <section className="mt-8" aria-live="polite">
-          <h2 className="mb-2 text-xl font-medium">En esta sesión</h2>
+      <section aria-live="polite">
+        <h2 className="mb-2 text-xl font-medium">En esta sesión</h2>
+        {outcomes.length === 0 ? (
+          <p className="text-sm text-muted">
+            Acá quedan las propuestas que aprobés o rechaces, hasta que recargues la página.
+          </p>
+        ) : (
           <ul>
             {outcomes.map((outcome) => (
               <OutcomeView key={outcome.proposal.id} outcome={outcome} />
             ))}
           </ul>
-        </section>
-      )}
-    </>
+        )}
+      </section>
+    </div>
   );
 }

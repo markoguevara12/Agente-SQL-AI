@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   BaseEdge,
   Controls,
@@ -9,6 +9,8 @@ import {
   MarkerType,
   Position,
   ReactFlow,
+  useReactFlow,
+  useViewportStore,
   type Edge,
   type EdgeProps,
   type Node,
@@ -18,6 +20,7 @@ import "@xyflow/react/dist/style.css";
 import {
   cardColumns,
   HEADER_HEIGHT,
+  neighborhood,
   NODE_WIDTH,
   relationId,
   roundedPath,
@@ -41,11 +44,11 @@ function TableCard({ data }: NodeProps<TableNode>) {
   return (
     <div
       style={{ width: NODE_WIDTH }}
-      className={`rounded-xl bg-raised text-sm shadow-soft outline ${selected ? "outline-2 outline-accent" : "outline-axis"}`}
+      className={`rounded-2xl bg-raised text-sm shadow-soft outline ${selected ? "outline-2 outline-accent-line" : "outline-axis"}`}
     >
       <p
         style={{ height: HEADER_HEIGHT }}
-        className="flex items-center rounded-t-xl border-b border-line bg-panel px-3 font-mono font-semibold"
+        className="flex items-center rounded-t-2xl border-b border-line bg-panel px-3 font-mono font-semibold"
       >
         {data.table.name}
       </p>
@@ -87,6 +90,33 @@ function RelationLine({ data, style, markerEnd, ...edge }: EdgeProps<RelationEdg
 
 const nodeTypes = { table: TableCard };
 const edgeTypes = { relation: RelationLine };
+
+// Arriba flotan los controles. El zoom máximo evita tablas gigantes cuando son pocas.
+const FIT = {
+  padding: { top: "64px", right: "5%", bottom: "5%", left: "5%" },
+  maxZoom: 1.6,
+} as const;
+
+/** Encuadra de nuevo al cambiar el tamaño, y acerca la tabla elegida con sus vecinas. */
+function AutoFit({ selected, relations }: { selected: string; relations: Relation[] }) {
+  const { fitView } = useReactFlow();
+  const width = useViewportStore((state) => state.width);
+  const height = useViewportStore((state) => state.height);
+  const previous = useRef({ selected, width, height });
+  const focus = useRef<{ id: string }[] | undefined>(undefined); // sin elegir, todo el diagrama
+
+  useEffect(() => {
+    const last = previous.current;
+    previous.current = { selected, width, height };
+    const chosen = last.selected !== selected;
+    const resized = last.width !== width || last.height !== height;
+    if (!width || !height || (!chosen && !resized)) return;
+    if (chosen) focus.current = [...neighborhood(selected, relations)].map((id) => ({ id }));
+    const still = !chosen || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    fitView({ ...FIT, nodes: focus.current, duration: still ? 0 : 300 });
+  }, [selected, relations, width, height, fitView]);
+  return null;
+}
 
 type Layout = { nodes: TableNode[]; routes: Map<string, Point[]> };
 
@@ -165,7 +195,7 @@ export function SchemaDiagram({
       .filter((r) => routes?.has(relationId(r)))
       .map((r) => {
         const active = r.table === selected || r.target_table === selected;
-        const color = active ? "var(--accent)" : "var(--edge)";
+        const color = active ? "var(--accent-line)" : "var(--edge)";
         return {
           id: relationId(r),
           source: r.table,
@@ -185,8 +215,8 @@ export function SchemaDiagram({
       });
   }, [layout, drawn, selected]);
 
-  if (failed) return <p className="p-4 text-danger">No se pudo dibujar el diagrama.</p>;
-  if (!layout) return <p className="p-4 text-muted">Acomodando las tablas…</p>;
+  if (failed) return <p className="p-6 pt-16 text-danger">No se pudo dibujar el diagrama.</p>;
+  if (!layout) return <p className="p-6 pt-16 text-muted">Acomodando las tablas…</p>;
   return (
     <SelectedTable value={selected}>
       <ReactFlow
@@ -201,10 +231,11 @@ export function SchemaDiagram({
         edgesFocusable={false}
         deleteKeyCode={null}
         minZoom={0.1}
-        maxZoom={1.5}
+        maxZoom={2}
         fitView
-        fitViewOptions={{ padding: "20px", maxZoom: 1 }}
+        fitViewOptions={FIT}
       >
+        <AutoFit selected={selected} relations={relations} />
         <Controls showInteractive={false} />
       </ReactFlow>
     </SelectedTable>

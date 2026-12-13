@@ -1,5 +1,25 @@
 @import "tailwindcss";
 
+@custom-variant dark {
+  :root[data-theme="dark"] & {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) & {
+      @slot;
+    }
+  }
+}
+
+/* Menú contraído a solo íconos. En pantallas angostas el menú siempre va completo. */
+@custom-variant collapsed {
+  @media (width >= 64rem) {
+    :root[data-sidebar="collapsed"] & {
+      @slot;
+    }
+  }
+}
+
 /* Cada color define su par claro y oscuro. El tema sigue al sistema, salvo que
    <html data-theme="light|dark"> lo fije. */
 :root {
@@ -13,17 +33,19 @@
   --line: light-dark(#e8e5dc, #383631);
   --axis: light-dark(#d6d2c6, #4a4841);
   --edge: light-dark(#a09b8e, #79756a);
-  --accent: light-dark(#b0573a, #b05a3c);
-  --accent-hover: light-dark(#994a30, #c0664a);
+  /* Con texto blanco encima. Para líneas y contornos va --accent-line. */
+  --accent: #3f74c8;
+  --accent-hover: #3564b0;
+  --accent-line: light-dark(#3f74c8, #7ba6ea);
   --on-accent: #ffffff;
   --danger: light-dark(#a8322d, #ee938c);
   --shadow: light-dark(rgb(60 50 30 / 0.06), rgb(0 0 0 / 0.25));
 
   --code: light-dark(#f5f3ee, #2c2b27);
-  --code-keyword: light-dark(#9a4a2f, #e0a084);
+  --code-keyword: light-dark(#3564b0, #8fb4ee);
   --code-string: light-dark(#4d6b35, #a9c48c);
   --code-number: light-dark(#8a5a12, #dcb571);
-  --code-function: light-dark(#3d6390, #9dbde0);
+  --code-function: light-dark(#75539c, #c3a6e6);
   --code-comment: light-dark(#6b6860, #a8a499);
 
   /* Paleta de series: el orden está validado para daltonismo, no lo cambies */
@@ -55,6 +77,7 @@
   --color-line: var(--line);
   --color-axis: var(--axis);
   --color-accent: var(--accent);
+  --color-accent-line: var(--accent-line);
   --color-danger: var(--danger);
   --color-code: var(--code);
   --shadow-soft: 0 1px 2px var(--shadow), 0 4px 16px var(--shadow);
@@ -76,7 +99,7 @@ body {
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-line);
     outline-offset: 2px;
   }
 
@@ -97,23 +120,29 @@ body {
 
 @layer components {
   .button-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-[10px] bg-accent px-4 py-2 text-sm font-medium transition-colors duration-150 disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-medium transition-colors duration-150 disabled:opacity-50;
     color: var(--on-accent);
   }
   .button-primary:hover:not(:disabled) {
     background: var(--accent-hover);
   }
   .button-quiet {
-    @apply inline-flex items-center justify-center gap-2 rounded-[10px] border border-line bg-raised px-3 py-1.5 text-sm transition-colors duration-150 hover:bg-hover disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-raised px-3 py-1.5 text-sm transition-colors duration-150 hover:bg-hover disabled:opacity-50;
   }
   .field {
-    @apply w-full rounded-[10px] border border-axis bg-raised px-3 py-2 transition-colors duration-150 disabled:opacity-60;
+    @apply w-full rounded-xl border border-axis bg-raised px-3 py-2 transition-colors duration-150 disabled:opacity-60;
+  }
+  .menu-item {
+    @apply flex h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-sm transition-colors duration-150 hover:bg-hover aria-[current=page]:bg-hover aria-[current=page]:font-medium;
+  }
+  .icon-button {
+    @apply flex size-10 shrink-0 items-center justify-center rounded-xl text-muted transition-colors duration-150 hover:bg-hover hover:text-foreground;
   }
   .card {
-    @apply rounded-xl border border-line bg-raised shadow-soft;
+    @apply rounded-2xl border border-line bg-raised shadow-soft;
   }
   .link {
-    @apply underline decoration-axis underline-offset-4 transition-colors duration-150 hover:decoration-accent;
+    @apply underline decoration-axis underline-offset-4 transition-colors duration-150 hover:decoration-accent-line;
   }
   /* Respuestas y explicaciones: se leen como texto, no como interfaz */
   .prose-answer {
@@ -194,7 +223,7 @@ body {
 .react-flow__controls {
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
 /* Una línea que pasa sobre una tabla no debe quedarse con el clic */

@@ -6,11 +6,14 @@ import type { FormEvent, KeyboardEvent } from "react";
 export function QuestionBox({
   value,
   busy,
+  large,
   onChange,
   onAsk,
 }: {
   value: string;
   busy: boolean;
+  /** Dos líneas de alto, para la pantalla de inicio. */
+  large: boolean;
   onChange: (value: string) => void;
   onAsk: (question: string) => void;
 }) {
@@ -32,17 +35,17 @@ export function QuestionBox({
   return (
     <form
       onSubmit={handleSubmit}
-      className="flex items-end gap-2 rounded-3xl border border-axis bg-raised p-2 pl-5 shadow-soft transition-colors duration-150 focus-within:border-accent"
+      className="flex items-end gap-2 rounded-3xl border border-axis bg-raised p-2.5 pl-5 shadow-soft transition-colors duration-150 focus-within:border-accent-line"
     >
       <textarea
         aria-label="Tu pregunta"
-        rows={1}
+        rows={large ? 3 : 1}
         maxLength={500}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={handleKeyDown}
         placeholder="¿Cuánto se vendió en Heredia este año?"
-        className="field-sizing-content max-h-48 min-h-10 min-w-0 flex-1 resize-none bg-transparent py-2 outline-none"
+        className={`field-sizing-content max-h-48 min-w-0 flex-1 resize-none bg-transparent py-2 outline-none ${large ? "min-h-22" : "min-h-10"}`}
       />
       <button
         type="submit"

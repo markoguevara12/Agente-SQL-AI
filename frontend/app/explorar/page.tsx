@@ -13,22 +13,22 @@ async function LoadedExplorer() {
   if (!schema) {
     const { current } = await readDatabases();
     return (
-      <p role="alert" className="p-4 text-danger">
+      <p role="alert" className="p-6 text-danger max-lg:pt-16">
         {current
           ? `No se pudo leer el esquema: ${current.label} no responde. Levantala o elegí otra base.`
           : "No se pudo leer el esquema. Revisá el backend y PostgreSQL, y recargá la página."}
       </p>
     );
   }
-  if (schema.tables.length === 0) return <p className="p-4">La base no tiene tablas.</p>;
+  if (schema.tables.length === 0) return <p className="p-6 max-lg:pt-16">La base no tiene tablas.</p>;
   return <Explorer schema={schema} />;
 }
 
 export default function ExplorePage() {
   return (
-    <main className="mx-auto flex w-full max-w-[100rem] flex-1 flex-col px-4">
+    <main className="h-full">
       <h1 className="sr-only">Explorar la base</h1>
-      <Suspense fallback={<p className="py-6 text-muted">Leyendo el esquema…</p>}>
+      <Suspense fallback={<p className="p-6 text-muted max-lg:pt-16">Leyendo el esquema…</p>}>
         <LoadedExplorer />
       </Suspense>
     </main>

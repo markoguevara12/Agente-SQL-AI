@@ -11,7 +11,7 @@ async function LoadedChat() {
 
 export default function Home() {
   return (
-    <Suspense fallback={<p className="p-6 text-muted">Cargando…</p>}>
+    <Suspense fallback={<p className="p-6 text-muted max-lg:pt-16">Cargando…</p>}>
       <LoadedChat />
     </Suspense>
   );

@@ -38,7 +38,7 @@ export function SqlEditor({
         />
         {title}
       </summary>
-      <div className="mt-2 max-h-[28rem] overflow-y-auto rounded-xl border border-line bg-code focus-within:border-accent">
+      <div className="mt-2 max-h-[28rem] overflow-y-auto rounded-2xl border border-line bg-code focus-within:border-accent-line">
         {/* El texto con colores va debajo y da el alto; el campo, transparente, encima */}
         <div className="grid">
           <pre aria-hidden className="sql-text col-start-1 row-start-1">

@@ -1,19 +1,31 @@
-// Lleva un pedido de una página a otra. No va en la URL para que un enlace compartido
-// o una recarga no gasten consultas de la IA.
+// Lleva un pedido de una parte de la app a otra. No va en la URL para que un enlace
+// compartido o una recarga no gasten consultas de la IA.
 function createHandoff<T>() {
   let pending: T | null = null;
+  let listener: ((value: T) => void) | null = null;
   return {
+    /** Si quien lo recibe no está en pantalla, espera a que aparezca. */
     send(value: T) {
-      pending = value;
+      if (listener) listener(value);
+      else pending = value;
     },
-    /** Entrega lo pendiente, si hay, una sola vez. */
+    /** Entrega lo pendiente y lo que llegue después. Devuelve cómo dejar de recibir. */
     receive(handle: (value: T) => void) {
+      listener = handle;
       const value = pending;
       pending = null;
       if (value !== null) handle(value);
+      return () => {
+        if (listener === handle) listener = null;
+      };
     },
   };
 }
 
-export const questionHandoff = createHandoff<string>();
+export type ChatRequest =
+  | { kind: "new" }
+  /** Con sql, se ejecuta tal cual, sin pasar por la IA. */
+  | { kind: "ask"; question: string; sql: string | null };
+
+export const chatHandoff = createHandoff<ChatRequest>();
 export const proposalHandoff = createHandoff<{ request: string; sql: string }>();

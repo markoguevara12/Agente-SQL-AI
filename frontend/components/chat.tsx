@@ -1,12 +1,14 @@
 "use client";
 
-import { Download, Trash2 } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Download } from "lucide-react";
+import { Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { askQuestion, executeSql, QueryError } from "@/lib/client";
 import { downloadCsv } from "@/lib/csv";
-import { questionHandoff } from "@/lib/handoff";
-import { addToHistory, clearHistory, useHistory } from "@/lib/history";
+import { chatHandoff, type ChatRequest } from "@/lib/handoff";
+import { addToHistory } from "@/lib/history";
 import type { Database, QueryResult, RuleProposal } from "@/lib/types";
+import AvatarPixel from "./avatar-pixel";
+import { DatabaseSelect } from "./database-select";
 import { PlanPanel } from "./plan-panel";
 import { QuestionBox } from "./question-box";
 import { ResultChart } from "./result-chart";
@@ -19,9 +21,12 @@ const EXAMPLES = [
   "¿Cuáles son los 10 productos con más margen en Guanacaste?",
   "¿Qué vendedor tiene el ticket promedio más alto por sucursal?",
   "¿Qué productos están por debajo del inventario mínimo?",
-  "¿Qué clientes no compran desde hace más de 90 días?",
   "¿Qué porcentaje de pagos se hace por SINPE en cada provincia?",
 ];
+
+/** Cuánto dura el festejo del avatar al llegar una respuesta. */
+const DONE_MS = 2200;
+const AVATAR_SIZE = 72; // unos 54 px de dibujo: el resto es aire para el salto y las chispas
 
 type Turn = {
   id: number;
@@ -99,24 +104,63 @@ function TurnView({
   );
 }
 
+/** Al empezar la conversación, la caja y el avatar se deslizan hasta su nuevo lugar. */
+function useGlide(started: boolean) {
+  const box = useRef<HTMLDivElement>(null);
+  const avatar = useRef<HTMLSpanElement>(null);
+  const before = useRef<(DOMRect | undefined)[]>([]);
+
+  useLayoutEffect(() => {
+    const from = before.current;
+    before.current = [];
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    [box, avatar].forEach(({ current }, index) => {
+      const start = from[index];
+      if (!current || !start) return;
+      const end = current.getBoundingClientRect();
+      const move = `translate(${start.left - end.left}px, ${start.top - end.top}px)`;
+      current.animate([{ transform: move }, { transform: "none" }], {
+        duration: 350,
+        easing: "cubic-bezier(0.2, 0, 0, 1)",
+      });
+    });
+  }, [started]);
+
+  function remember() {
+    before.current = [box, avatar].map((ref) => ref.current?.getBoundingClientRect());
+  }
+  return [box, avatar, remember] as const;
+}
+
 export function Chat({ database }: { database: Database | null }) {
   const databaseName = database?.name ?? "";
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
-  const history = useHistory(databaseName);
+  const [celebrating, setCelebrating] = useState(false);
   const nextId = useRef(1);
+  /** Cambia con «Nueva pregunta»: lo que responda tarde es de una conversación cerrada. */
+  const conversation = useRef(0);
   const lastTurn = useRef<HTMLDivElement>(null);
+  const started = turns.length > 0;
   const busy = turns.some((turn) => turn.busy);
+  const [boxRef, avatarRef, rememberPlace] = useGlide(started);
 
   useEffect(() => {
     if (turns.length > 0) lastTurn.current?.scrollIntoView({ block: "start" });
   }, [turns.length]);
+
+  useEffect(() => {
+    if (!celebrating) return;
+    const timer = setTimeout(() => setCelebrating(false), DONE_MS);
+    return () => clearTimeout(timer);
+  }, [celebrating]);
 
   function update(id: number, changes: Partial<Turn>) {
     setTurns((all) => all.map((turn) => (turn.id === id ? { ...turn, ...changes } : turn)));
   }
 
   function addTurn(text: string, sql: string | null) {
+    if (!started) rememberPlace();
     const id = nextId.current++;
     const turn = { id, question: text, busy: true, sql, result: null, proposal: null, error: null };
     setTurns((all) => [...all, turn]);
@@ -129,8 +173,11 @@ export function Chat({ database }: { database: Database | null }) {
     sql: string | null,
     request: () => Promise<QueryResult | RuleProposal>,
   ) {
+    const asked = conversation.current;
+    setCelebrating(false);
     try {
       const result = await request();
+      if (asked === conversation.current) setCelebrating(true);
       if ("rule" in result) {
         update(id, { busy: false, proposal: result });
         return;
@@ -157,17 +204,23 @@ export function Chat({ database }: { database: Database | null }) {
     run(addTurn(text, null), text, null, () => askQuestion(text, previous));
   }
 
-  // Pregunta elegida en el explorador. Al volver, Next.js reutiliza el chat y repite el efecto.
-  const onPendingQuestion = useEffectEvent((pending: string) => {
-    if (busy) setQuestion(pending);
-    else ask(pending);
+  // Pedidos del menú y del explorador. Al volver, Next.js reutiliza el chat y repite el efecto.
+  const onRequest = useEffectEvent((request: ChatRequest) => {
+    if (request.kind === "new") {
+      conversation.current++;
+      setTurns([]);
+      setQuestion("");
+      setCelebrating(false);
+    } else if (busy) {
+      setQuestion(request.question);
+    } else if (request.sql !== null) {
+      const { question: text, sql } = request;
+      run(addTurn(text, sql), text, sql, () => executeSql(sql, text));
+    } else {
+      ask(request.question);
+    }
   });
-  useEffect(() => questionHandoff.receive((pending) => onPendingQuestion(pending)), []);
-
-  function rerunFromHistory(text: string, sql: string) {
-    if (busy) return;
-    run(addTurn(text, sql), text, sql, () => executeSql(sql, text));
-  }
+  useEffect(() => chatHandoff.receive((request) => onRequest(request)), []);
 
   function runEdited(turn: Turn, sql: string) {
     if (busy) return;
@@ -175,87 +228,93 @@ export function Chat({ database }: { database: Database | null }) {
     run(turn.id, turn.question, sql, () => executeSql(sql, turn.question));
   }
 
+  const avatar = (
+    <span ref={avatarRef} aria-hidden className="block shrink-0">
+      <AvatarPixel size={AVATAR_SIZE} state={busy ? "thinking" : celebrating ? "done" : "idle"} />
+    </span>
+  );
+
   return (
-    <div className="grid w-full flex-1 grid-rows-[auto_1fr] lg:grid-cols-[17rem_minmax(0,1fr)] lg:grid-rows-1">
-      <aside className="border-b border-line bg-panel lg:border-b-0 lg:border-r">
-        <div className="px-3 py-4 lg:sticky lg:top-0 lg:max-h-dvh lg:overflow-y-auto lg:py-6">
-          <h2 className="px-2 font-sans text-xs font-medium text-muted">Historial</h2>
-          {history.length === 0 ? (
-            <p className="mt-2 px-2 text-sm text-muted">Tus preguntas se guardan en este navegador.</p>
-          ) : (
-            <>
-              <ul className="mt-2 max-h-32 overflow-y-auto lg:max-h-none">
-                {history.map((entry) => (
-                  <li key={`${entry.date}${entry.question}`}>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => rerunFromHistory(entry.question, entry.sql)}
-                      className="w-full rounded-[10px] px-2 py-1.5 text-left text-sm transition-colors duration-150 hover:bg-hover disabled:opacity-50"
-                    >
-                      {entry.question}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <button
-                type="button"
-                onClick={() => clearHistory(databaseName)}
-                className="button-quiet ml-2 mt-3"
+    <main className="h-full overflow-y-auto">
+      <div
+        className={`mx-auto flex min-h-full w-full max-w-3xl flex-col px-4 ${started ? "" : "justify-center py-16"}`}
+      >
+        {started ? (
+          <div className="flex-1 pb-20 pt-16 lg:pt-10">
+            {turns.map((turn, index) => (
+              <div
+                key={turn.id}
+                ref={index === turns.length - 1 ? lastTurn : undefined}
+                // El último turno ocupa la pantalla: así queda arriba aunque la respuesta tarde
+                className="scroll-mt-16 last:min-h-[calc(100dvh-17rem)] lg:scroll-mt-10"
               >
-                <Trash2 aria-hidden size={16} strokeWidth={1.75} />
-                Borrar historial
-              </button>
+                <TurnView
+                  turn={turn}
+                  // El análisis de planes solo está hecho para PostgreSQL
+                  canAnalyze={database?.engine === "postgresql"}
+                  onRun={(sql) => runEdited(turn, sql)}
+                />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="mb-5 flex items-end justify-center gap-2">
+            {avatar}
+            <h1 className="pb-1.5 text-3xl font-medium text-balance sm:text-4xl">
+              ¿Qué querés saber de tus datos?
+            </h1>
+          </div>
+        )}
+
+        <div ref={boxRef} className={started ? "sticky bottom-0 z-10 pb-3" : ""}>
+          {started && (
+            <>
+              {/* Tapa lo que pasa por debajo, desde donde terminan las esquinas de la caja */}
+              <div aria-hidden className="absolute inset-x-0 bottom-0 top-6 -z-10 bg-surface" />
+              {/* La respuesta se desvanece antes de llegar al avatar */}
+              <div
+                aria-hidden
+                className="pointer-events-none absolute inset-x-0 bottom-full -z-10 -mb-6 h-24 bg-linear-to-t from-surface from-65% to-transparent"
+              />
+              <div className="pointer-events-none absolute bottom-full left-3 -mb-px">{avatar}</div>
             </>
           )}
-        </div>
-      </aside>
-
-      <main className="mx-auto flex w-full min-w-0 max-w-3xl flex-col px-4">
-        <div className="flex-1 py-10">
-          {turns.length === 0 && (
-            <section>
-              <h2 className="mb-6 text-3xl font-medium">Preguntale algo a la base</h2>
-              <ul className="space-y-2">
-                {EXAMPLES.map((example) => (
-                  <li key={example}>
-                    <button
-                      type="button"
-                      onClick={() => ask(example)}
-                      className="card w-full px-4 py-3 text-left transition-colors duration-150 hover:border-axis hover:bg-hover"
-                    >
-                      {example}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-4 text-sm text-muted">
-                También podés enseñarle tus criterios: «para bebidas, avisame cuando queden menos de
-                20».
-              </p>
-            </section>
-          )}
-          {turns.map((turn, index) => (
-            <div
-              key={turn.id}
-              ref={index === turns.length - 1 ? lastTurn : undefined}
-              // El último turno ocupa la pantalla: así queda arriba aunque la respuesta tarde
-              className="scroll-mt-6 last:min-h-[calc(100dvh-10rem)]"
-            >
-              <TurnView
-                turn={turn}
-                // El análisis de planes solo está hecho para PostgreSQL
-                canAnalyze={database?.engine === "postgresql"}
-                onRun={(sql) => runEdited(turn, sql)}
-              />
-            </div>
-          ))}
+          <QuestionBox
+            value={question}
+            busy={busy}
+            large={!started}
+            onChange={setQuestion}
+            onAsk={ask}
+          />
+          <div className="mt-1.5 flex min-h-8 px-2">
+            <Suspense>
+              <DatabaseSelect />
+            </Suspense>
+          </div>
         </div>
 
-        <div className="sticky bottom-0 bg-surface pb-5 pt-2">
-          <QuestionBox value={question} busy={busy} onChange={setQuestion} onAsk={ask} />
-        </div>
-      </main>
-    </div>
+        {!started && (
+          <section aria-label="Preguntas sugeridas" className="appear mt-8">
+            <ul className="flex flex-wrap justify-center gap-2">
+              {EXAMPLES.map((example) => (
+                <li key={example}>
+                  <button
+                    type="button"
+                    onClick={() => ask(example)}
+                    className="button-quiet rounded-2xl px-4 py-2 text-left"
+                  >
+                    {example}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-5 text-center text-sm text-muted text-balance">
+              También podés enseñarle tus criterios: «para bebidas, avisame cuando queden menos de
+              20».
+            </p>
+          </section>
+        )}
+      </div>
+    </main>
   );
 }

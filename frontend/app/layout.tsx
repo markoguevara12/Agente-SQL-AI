@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Source_Serif_4 } from "next/font/google";
-import { SiteHeader } from "@/components/site-header";
+import { connection } from "next/server";
+import { Shell } from "@/components/shell";
+import { readBackend, readDatabases } from "@/lib/backend";
+import { PREFERENCES_SCRIPT } from "@/lib/preferences";
+import type { Connection } from "@/lib/shell";
 import "./globals.css";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
@@ -12,15 +16,34 @@ export const metadata: Metadata = {
   description: "Preguntale a tu base de datos",
 };
 
+async function readConnection(): Promise<Connection> {
+  await connection(); // se consulta en cada visita, no durante el build
+  const [{ databases, current }, health, admin] = await Promise.all([
+    readDatabases(),
+    readBackend<{ database: string }>("/health"),
+    readBackend<{ enabled: boolean }>("/admin/status"),
+  ]);
+  return {
+    databases,
+    current,
+    databaseName: health?.database ?? null,
+    adminEnabled: admin?.enabled ?? false,
+  };
+}
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="es"
-      className={`${inter.variable} ${sourceSerif.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      className={`${inter.variable} ${sourceSerif.variable} ${jetbrainsMono.variable} antialiased`}
+      suppressHydrationWarning // el script de abajo agrega el tema y el estado del menú
     >
-      <body className="min-h-full flex flex-col">
-        <SiteHeader />
-        {children}
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: PREFERENCES_SCRIPT }} />
+      </head>
+      <body>
+        {/* Sin esperar: el menú aparece ya, y estos datos cuando lleguen */}
+        <Shell connection={readConnection()}>{children}</Shell>
       </body>
     </html>
   );

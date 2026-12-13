@@ -29,8 +29,8 @@ async function LoadedPanel() {
   if (current && !current.admin) {
     return (
       <p>
-        {current.label} está conectada solo para consultas. Para administrar, elegí arriba una base
-        con permisos de cambio.
+        {current.label} está conectada solo para consultas. Para administrar, elegí en el menú una
+        base con permisos de cambio.
       </p>
     );
   }
@@ -39,7 +39,7 @@ async function LoadedPanel() {
 
 export default function AdminPage() {
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10">
+    <main className="h-full overflow-y-auto px-5 pb-12 pt-16 lg:px-10 lg:pt-10">
       <h1 className="mb-4 text-3xl font-medium">Administrar la base</h1>
       <Suspense fallback={<p className="text-muted">Cargando…</p>}>
         <LoadedPanel />
