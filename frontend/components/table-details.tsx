@@ -1,3 +1,4 @@
+import { Sparkles } from "lucide-react";
 import type { Explanation, Relation, TableSchema } from "@/lib/types";
 
 export type ExplanationState =
@@ -17,6 +18,7 @@ function ExplanationView({
   if (!state) {
     return (
       <button type="button" onClick={onExplain} className="button-primary">
+        <Sparkles aria-hidden size={16} strokeWidth={1.75} />
         Explicar con IA
       </button>
     );
@@ -34,7 +36,7 @@ function ExplanationView({
   }
   return (
     <>
-      <p>{state.data.description}</p>
+      <p className="prose-answer appear">{state.data.description}</p>
       <h3 className="mb-2 mt-4 font-medium">Preguntas para empezar</h3>
       <ul className="space-y-2">
         {state.data.questions.map((question) => (
@@ -42,7 +44,7 @@ function ExplanationView({
             <button
               type="button"
               onClick={() => onAsk(question)}
-              className="w-full rounded border border-axis px-3 py-2 text-left text-sm hover:bg-line"
+              className="button-quiet w-full justify-start py-2 text-left"
             >
               {question}
             </button>
@@ -87,7 +89,7 @@ export function TableDetails({
               <button
                 type="button"
                 onClick={() => onSelect(other)}
-                className="text-left underline underline-offset-4"
+                className="link text-left"
               >
                 {other}
               </button>{" "}
@@ -103,7 +105,7 @@ export function TableDetails({
       <h3 className="mb-1 mt-6 font-medium">Columnas</h3>
       <dl className="text-sm">
         {table.columns.map((column) => (
-          <div key={column.name} className="border-t border-line py-2">
+          <div key={column.name} className="border-t border-line py-2.5">
             <dt className="flex justify-between gap-2">
               <span className="font-mono">{column.name}</span>
               <span className="text-right text-xs text-muted">

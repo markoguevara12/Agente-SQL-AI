@@ -14,7 +14,8 @@ export function isLabelColumn(column: string) {
 }
 
 export function formatCompact(value: number) {
-  return compact.format(value);
+  // El formato de es-CR alterna entre «10 k» y «7,5 K»
+  return compact.format(value).replace("K", "k");
 }
 
 export function formatCell(value: Cell, column = "") {

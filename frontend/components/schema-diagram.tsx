@@ -41,11 +41,11 @@ function TableCard({ data }: NodeProps<TableNode>) {
   return (
     <div
       style={{ width: NODE_WIDTH }}
-      className={`rounded bg-surface text-sm outline ${selected ? "outline-2 outline-(--series-1)" : "outline-axis"}`}
+      className={`rounded-xl bg-raised text-sm shadow-soft outline ${selected ? "outline-2 outline-accent" : "outline-axis"}`}
     >
       <p
         style={{ height: HEADER_HEIGHT }}
-        className="flex items-center rounded-t border-b border-axis bg-line px-3 font-mono font-semibold"
+        className="flex items-center rounded-t-xl border-b border-line bg-panel px-3 font-mono font-semibold"
       >
         {data.table.name}
       </p>
@@ -165,7 +165,7 @@ export function SchemaDiagram({
       .filter((r) => routes?.has(relationId(r)))
       .map((r) => {
         const active = r.table === selected || r.target_table === selected;
-        const color = active ? "var(--series-1)" : "var(--edge)";
+        const color = active ? "var(--accent)" : "var(--edge)";
         return {
           id: relationId(r),
           source: r.table,

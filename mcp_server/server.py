@@ -48,7 +48,7 @@ SOLO_LECTURA = ToolAnnotations(read_only_hint=True, destructive_hint=False, idem
 
 servidor = MCPServer(
     "agente-sql",
-    title="Agente SQL con IA",
+    title="MG Assistant",
     instructions="""\
 Consulta de solo lectura sobre bases de datos. Empezá por listar_bases.
 Para preguntas de negocio conviene generar_sql, que aplica las reglas definidas por el usuario, y

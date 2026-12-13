@@ -1,46 +1,48 @@
 "use client";
 
+import { Gauge } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { analyzePlan, QueryError } from "@/lib/client";
 import { proposalHandoff } from "@/lib/handoff";
 import type { PlanAnalysis, PlanStep } from "@/lib/types";
+import { SqlCode } from "./sql-code";
 
 const number = (value: number) => value.toLocaleString("es-CR", { maximumFractionDigits: 1 });
 
 function StepsTable({ steps }: { steps: PlanStep[] }) {
   return (
     <div
-      className="max-h-96 overflow-auto rounded border border-line"
+      className="card max-h-96 overflow-auto"
       tabIndex={0}
       role="region"
       aria-label="Pasos del plan"
     >
-      <table className="w-full text-left text-sm">
-        <thead className="sticky top-0 bg-surface shadow-[0_1px_0_var(--axis)]">
+      <table className="data-table">
+        <thead>
           <tr>
-            <th scope="col" className="px-3 py-2 font-medium">Paso</th>
-            <th scope="col" className="whitespace-nowrap px-3 py-2 text-right font-medium">
+            <th scope="col">Paso</th>
+            <th scope="col" className="whitespace-nowrap text-right">
               Acumulado (ms)
             </th>
-            <th scope="col" className="px-3 py-2 text-right font-medium">Filas</th>
-            <th scope="col" className="px-3 py-2 text-right font-medium">Estimadas</th>
+            <th scope="col" className="text-right">Filas</th>
+            <th scope="col" className="text-right">Estimadas</th>
           </tr>
         </thead>
         <tbody className="tabular-nums">
           {steps.map((step, index) => (
-            <tr key={index} className="border-t border-line">
+            <tr key={index}>
               <td
-                className="whitespace-nowrap py-2 pr-3"
-                style={{ paddingLeft: `${0.75 + Math.min(step.depth, 12)}rem` }}
+                className="whitespace-nowrap"
+                style={{ paddingLeft: `${1 + Math.min(step.depth, 12)}rem` }}
               >
                 {step.operation}
                 {step.table && <span className="text-muted"> en {step.table}</span>}
                 {step.index && <span className="text-muted"> con {step.index}</span>}
               </td>
-              <td className="px-3 py-2 text-right">{number(step.ms)}</td>
-              <td className="px-3 py-2 text-right">{number(step.rows)}</td>
-              <td className="px-3 py-2 text-right">{number(step.estimated_rows)}</td>
+              <td className="text-right">{number(step.ms)}</td>
+              <td className="text-right">{number(step.rows)}</td>
+              <td className="text-right">{number(step.estimated_rows)}</td>
             </tr>
           ))}
         </tbody>
@@ -76,6 +78,7 @@ export function PlanPanel({ sql, question }: { sql: string; question: string }) 
     <section className="mt-4" aria-label="Plan de ejecución">
       {!analysis && (
         <button type="button" disabled={busy} onClick={analyze} className="button-quiet">
+          <Gauge aria-hidden size={16} strokeWidth={1.75} />
           {busy ? "Analizando…" : "Analizar rendimiento"}
         </button>
       )}
@@ -84,14 +87,12 @@ export function PlanPanel({ sql, question }: { sql: string; question: string }) 
         {analysis && (
           <>
             <h3 className="font-medium">Plan de ejecución: {number(analysis.total_ms)} ms</h3>
-            <p className="mb-3 mt-1">{analysis.explanation}</p>
+            <p className="prose-answer mb-3 mt-1">{analysis.explanation}</p>
             <StepsTable steps={analysis.steps} />
             {analysis.index_sql && (
               <div className="mt-4">
                 <h4 className="font-medium">Índice sugerido</h4>
-                <pre className="my-2 overflow-x-auto rounded border border-line p-3 font-mono text-sm">
-                  {analysis.index_sql}
-                </pre>
+                <SqlCode sql={analysis.index_sql} />
                 {analysis.can_propose && (
                   <button
                     type="button"

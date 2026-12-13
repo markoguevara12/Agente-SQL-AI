@@ -23,7 +23,7 @@ export function DatabaseSelect({
       aria-label="Base conectada"
       value={current ?? ""}
       onChange={(event) => choose(event.target.value)}
-      className="rounded border border-axis bg-surface px-2 py-1 text-foreground"
+      className="field w-auto py-1"
     >
       {current === null && <option value="">Elegí una base</option>}
       {databases.map((database) => (

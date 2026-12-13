@@ -15,19 +15,19 @@ export function RuleProposalView({ proposal }: { proposal: RuleProposal }) {
     <div aria-live="polite">
       {cancelled && <p className="text-sm text-muted">No se guardó la regla.</p>}
       {saved && (
-        <p>
+        <p className="prose-answer">
           Regla guardada{saved.group && ` para ${saved.group}`}
           {saved.code && ` para ${saved.code}`}:{" "}
           {describeRule({ type: saved.type, value: saved.value ?? 0 }).toLowerCase()}. Se usa desde
           la próxima pregunta.{" "}
-          <Link href="/reglas" className="underline underline-offset-4">
+          <Link href="/reglas" className="link">
             Ver reglas
           </Link>
         </p>
       )}
       {!saved && !cancelled && (
-        <section aria-label="Regla para confirmar" className="rounded border border-axis p-4">
-          <p className="mb-4">Entendí esta regla. Revisala: se guarda recién cuando la confirmes.</p>
+        <section aria-label="Regla para confirmar" className="card appear p-5">
+          <p className="prose-answer mb-4">Entendí esta regla. Revisala: se guarda recién cuando la confirmes.</p>
           <RuleForm
             initial={proposal.rule}
             book={proposal.book}

@@ -1,11 +1,12 @@
 "use client";
 
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition, type FormEvent } from "react";
 import { deleteGroup, deleteRule, QueryError, updateGroup } from "@/lib/client";
 import { describeRule, describeTarget, parsePatterns, RULE_TYPES } from "@/lib/rules";
 import type { Group, RuleBook, RuleDraft, RuleType } from "@/lib/types";
-import { EMPTY_RULE, FIELD, PatternsField, RuleForm } from "./rule-form";
+import { EMPTY_RULE, PatternsField, RuleForm } from "./rule-form";
 
 function GroupForm({
   group,
@@ -38,7 +39,7 @@ function GroupForm({
           maxLength={40}
           value={name}
           onChange={(event) => setName(event.target.value)}
-          className={FIELD}
+          className="field"
         />
       </div>
       <PatternsField id={`patterns-${group.id}`} value={patterns} onChange={setPatterns} />
@@ -94,7 +95,7 @@ export function RulesPanel({ book }: { book: RuleBook }) {
       <div aria-live="polite">{error && <p className="mb-4 text-danger">{error}</p>}</div>
 
       <section aria-labelledby="rules-title">
-        <h2 id="rules-title" className="mb-2 font-medium">
+        <h2 id="rules-title" className="mb-2 text-xl font-medium">
           Reglas
         </h2>
         {book.rules.length === 0 ? (
@@ -115,7 +116,7 @@ export function RulesPanel({ book }: { book: RuleBook }) {
                     return (
                       <li
                         key={rule.id}
-                        className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line py-2"
+                        className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line py-3"
                       >
                         <p className="min-w-0 flex-1 basis-60">
                           <span className="font-medium">{describeTarget(rule, book.groups)}</span>
@@ -137,6 +138,7 @@ export function RulesPanel({ book }: { book: RuleBook }) {
                             }
                             className="button-quiet"
                           >
+                            <Pencil aria-hidden size={16} strokeWidth={1.75} />
                             Editar
                           </button>
                           <button
@@ -145,6 +147,7 @@ export function RulesPanel({ book }: { book: RuleBook }) {
                             onClick={() => change(() => deleteRule(rule.id))}
                             className="button-quiet"
                           >
+                            <Trash2 aria-hidden size={16} strokeWidth={1.75} />
                             Borrar
                           </button>
                         </div>
@@ -158,7 +161,7 @@ export function RulesPanel({ book }: { book: RuleBook }) {
         )}
 
         {draft ? (
-          <div className="mt-4 rounded border border-axis p-4">
+          <div className="card appear mt-4 p-5">
             <RuleForm
               // La clave reinicia el formulario al elegir otra regla para editar
               key={JSON.stringify(draft)}
@@ -178,6 +181,7 @@ export function RulesPanel({ book }: { book: RuleBook }) {
             onClick={() => setDraft({ ...EMPTY_RULE, group: "" })}
             className="button-primary mt-4"
           >
+            <Plus aria-hidden size={16} strokeWidth={1.75} />
             Agregar regla
           </button>
         )}
@@ -185,7 +189,7 @@ export function RulesPanel({ book }: { book: RuleBook }) {
 
       {book.groups.length > 0 && (
         <section aria-labelledby="groups-title" className="mt-10">
-          <h2 id="groups-title" className="mb-2 font-medium">
+          <h2 id="groups-title" className="mb-2 text-xl font-medium">
             Grupos de productos
           </h2>
           <p className="text-sm text-muted">
@@ -194,7 +198,7 @@ export function RulesPanel({ book }: { book: RuleBook }) {
           </p>
           <ul className="mt-2">
             {book.groups.map((group) => (
-              <li key={group.id} className="border-b border-line py-2">
+              <li key={group.id} className="border-b border-line py-3">
                 {editingGroup === group.id ? (
                   <GroupForm
                     group={group}
@@ -218,6 +222,7 @@ export function RulesPanel({ book }: { book: RuleBook }) {
                         onClick={() => setEditingGroup(group.id)}
                         className="button-quiet"
                       >
+                        <Pencil aria-hidden size={16} strokeWidth={1.75} />
                         Editar
                       </button>
                       <button
@@ -226,6 +231,7 @@ export function RulesPanel({ book }: { book: RuleBook }) {
                         onClick={() => removeGroup(group)}
                         className="button-quiet"
                       >
+                        <Trash2 aria-hidden size={16} strokeWidth={1.75} />
                         Borrar
                       </button>
                     </div>

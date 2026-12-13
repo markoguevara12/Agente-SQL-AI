@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
   LabelList,
-  Line,
-  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -18,6 +18,7 @@ import { formatCell, formatColumn, formatCompact, formatPeriod } from "@/lib/for
 import type { QueryResult } from "@/lib/types";
 
 const TICK = { fill: "var(--muted)", fontSize: 12 };
+const ANIMATION_MS = 450;
 const CHARACTER_WIDTH = 6.5; // promedio a 12 px
 
 function shorten(text: string, length: number) {
@@ -40,7 +41,7 @@ function ChartTooltip({
   if (!active || !payload?.length) return null;
   const title = String(label);
   return (
-    <div className="rounded border border-line bg-surface px-3 py-2 text-sm shadow-sm">
+    <div className="card px-3 py-2 text-sm">
       <p className="text-muted">{spec.kind === "line" ? formatPeriod(title) : title}</p>
       {payload.map((entry) => {
         const index = Number(String(entry.dataKey).slice(1));
@@ -59,6 +60,9 @@ function ChartTooltip({
 }
 
 function LineView({ spec }: { spec: ChartSpec }) {
+  const gradient = useId();
+  // Con varias series, los rellenos se taparían entre sí
+  const single = spec.series.length === 1;
   return (
     <>
       {spec.series.length > 1 && (
@@ -72,14 +76,20 @@ function LineView({ spec }: { spec: ChartSpec }) {
         </ul>
       )}
       <ResponsiveContainer width="100%" height={300}>
-        <LineChart data={spec.points} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+        <AreaChart data={spec.points} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+          <defs>
+            <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--series-1)" stopOpacity={0.22} />
+              <stop offset="100%" stopColor="var(--series-1)" stopOpacity={0} />
+            </linearGradient>
+          </defs>
           <CartesianGrid vertical={false} stroke="var(--line)" />
           <XAxis
             dataKey="label"
             tickFormatter={formatPeriod}
             tick={TICK}
             tickLine={false}
-            axisLine={{ stroke: "var(--axis)" }}
+            axisLine={false}
             minTickGap={24}
           />
           <YAxis
@@ -95,19 +105,21 @@ function LineView({ spec }: { spec: ChartSpec }) {
             isAnimationActive={false}
           />
           {spec.series.map((name, index) => (
-            <Line
+            <Area
+              type="monotone"
               key={name}
               dataKey={`s${index}`}
               stroke={`var(--series-${index + 1})`}
               strokeWidth={2}
               strokeLinecap="round"
               strokeLinejoin="round"
+              fill={single ? `url(#${gradient})` : "none"}
               dot={false}
               activeDot={{ r: 4, stroke: "var(--surface)", strokeWidth: 2 }}
-              isAnimationActive={false}
+              animationDuration={ANIMATION_MS}
             />
           ))}
-        </LineChart>
+        </AreaChart>
       </ResponsiveContainer>
     </>
   );
@@ -137,21 +149,21 @@ function BarView({ spec }: { spec: ChartSpec }) {
           tickFormatter={(label) => shorten(String(label), labelLength)}
           tick={TICK}
           tickLine={false}
-          axisLine={{ stroke: "var(--axis)" }}
+          axisLine={false}
           width={axisWidth}
           interval={0}
         />
         <Tooltip
           content={(props) => <ChartTooltip {...props} spec={spec} />}
-          cursor={{ fill: "var(--line)", opacity: 0.5 }}
+          cursor={{ fill: "var(--hover)", opacity: 0.5 }}
           isAnimationActive={false}
         />
         <Bar
           dataKey="s0"
           fill="var(--series-1)"
           maxBarSize={20}
-          radius={[0, 4, 4, 0]}
-          isAnimationActive={false}
+          radius={[0, 6, 6, 0]}
+          animationDuration={ANIMATION_MS}
         >
           <LabelList
             dataKey="s0"
@@ -183,7 +195,7 @@ export function ResultChart({ result }: { result: QueryResult }) {
             <select
               value={measure}
               onChange={(event) => setSelected(Number(event.target.value))}
-              className="rounded border border-axis bg-surface px-2 py-1"
+              className="field w-auto py-1"
             >
               {measures.map((index) => (
                 <option key={index} value={index}>

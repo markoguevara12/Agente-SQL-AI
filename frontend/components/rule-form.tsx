@@ -5,9 +5,6 @@ import { QueryError, saveRule } from "@/lib/client";
 import { describeRule, findGroup, findReplaced, parsePatterns, RULE_TYPES } from "@/lib/rules";
 import type { RuleBook, RuleDraft, RuleType } from "@/lib/types";
 
-export const FIELD =
-  "w-full rounded border border-axis bg-surface px-3 py-2 disabled:opacity-60";
-
 export const EMPTY_RULE: RuleDraft = {
   type: "stock_minimo",
   value: null,
@@ -83,7 +80,7 @@ export function RuleForm({
           disabled={valueOnly}
           value={type}
           onChange={(event) => setType(event.target.value as RuleType)}
-          className={FIELD}
+          className="field"
         >
           {Object.entries(RULE_TYPES).map(([name, { label }]) => (
             <option key={name} value={name}>
@@ -103,7 +100,7 @@ export function RuleForm({
             disabled={valueOnly}
             value={target}
             onChange={(event) => setTarget(event.target.value as Target)}
-            className={FIELD}
+            className="field"
           >
             <option value="group">Un grupo de productos</option>
             <option value="code">Un producto</option>
@@ -125,7 +122,7 @@ export function RuleForm({
             list={`${id}-groups`}
             value={group}
             onChange={(event) => setGroup(event.target.value)}
-            className={FIELD}
+            className="field"
           />
           <datalist id={`${id}-groups`}>
             {book.groups.map((item) => (
@@ -156,7 +153,7 @@ export function RuleForm({
             spellCheck={false}
             value={code}
             onChange={(event) => setCode(event.target.value)}
-            className={`${FIELD} font-mono`}
+            className="field font-mono"
           />
         </div>
       )}
@@ -175,7 +172,7 @@ export function RuleForm({
             max={999_999_999_999}
             value={value}
             onChange={(event) => setValue(event.target.value)}
-            className={`${FIELD} max-w-48`}
+            className="field max-w-48"
           />
           <span className="text-sm">{RULE_TYPES[type].unit}</span>
         </div>
@@ -225,7 +222,7 @@ export function PatternsField({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         aria-describedby={`${id}-help`}
-        className={`${FIELD} font-mono`}
+        className="field font-mono"
       />
       <p id={`${id}-help`} className="mt-1 text-sm text-muted">
         Separados por comas. Con un asterisco al final entran todos los que empiezan así, también

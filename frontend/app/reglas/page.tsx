@@ -5,7 +5,7 @@ import { RulesPanel } from "@/components/rules-panel";
 import { readBackend, readDatabases } from "@/lib/backend";
 import type { RuleBook } from "@/lib/types";
 
-export const metadata: Metadata = { title: "Reglas · Agente SQL con IA" };
+export const metadata: Metadata = { title: "Reglas" };
 
 async function LoadedRules() {
   await connection();
@@ -19,7 +19,7 @@ async function LoadedRules() {
   }
   return (
     <>
-      <p className="mb-6">
+      <p className="prose-answer mb-8 text-muted">
         Lo que la base no dice y el agente tiene que saber. Estas valen solo para{" "}
         {current?.label ?? "la base elegida"}. La regla de un producto le gana a la de su grupo.
       </p>
@@ -30,8 +30,8 @@ async function LoadedRules() {
 
 export default function RulesPage() {
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">
-      <h1 className="mb-2 text-lg font-semibold">Reglas de negocio</h1>
+    <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10">
+      <h1 className="mb-2 text-3xl font-medium">Reglas de negocio</h1>
       <Suspense fallback={<p className="text-muted">Cargando…</p>}>
         <LoadedRules />
       </Suspense>

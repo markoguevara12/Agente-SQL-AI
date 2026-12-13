@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
+import { Download, Trash2 } from "lucide-react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { askQuestion, executeSql, QueryError } from "@/lib/client";
 import { downloadCsv } from "@/lib/csv";
 import { questionHandoff } from "@/lib/handoff";
 import { addToHistory, clearHistory, useHistory } from "@/lib/history";
 import type { Database, QueryResult, RuleProposal } from "@/lib/types";
 import { PlanPanel } from "./plan-panel";
+import { QuestionBox } from "./question-box";
 import { ResultChart } from "./result-chart";
 import { ResultTable } from "./result-table";
 import { RuleProposalView } from "./rule-proposal";
@@ -53,11 +55,11 @@ function TurnView({
 }) {
   const { result } = turn;
   return (
-    <article className="mb-8 border-b border-line pb-8" aria-busy={turn.busy}>
-      <h2 className="mb-3 text-lg font-semibold text-balance">{turn.question}</h2>
+    <article className="appear mb-10 border-b border-line pb-10" aria-busy={turn.busy}>
+      <h2 className="mb-4 text-2xl font-medium text-balance">{turn.question}</h2>
       <div aria-live="polite">
-        {turn.busy && <p className="text-muted">Consultando…</p>}
-        {turn.error && <p className="text-danger">{turn.error}</p>}
+        {turn.busy && <p className="prose-answer text-muted motion-safe:animate-pulse">Consultando…</p>}
+        {turn.error && <p className="prose-answer text-danger">{turn.error}</p>}
         {result && !turn.busy && <p className="text-sm text-muted">{describeResult(result)}</p>}
       </div>
 
@@ -74,6 +76,7 @@ function TurnView({
             onClick={() => downloadCsv(result.columns, result.rows)}
             className="button-quiet mt-3"
           >
+            <Download aria-hidden size={16} strokeWidth={1.75} />
             Exportar a CSV
           </button>
         </div>
@@ -172,53 +175,54 @@ export function Chat({ database }: { database: Database | null }) {
     run(turn.id, turn.question, sql, () => executeSql(sql, turn.question));
   }
 
-  function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    const text = question.trim();
-    if (text.length >= 3) ask(text);
-  }
-
   return (
-    <div className="mx-auto grid w-full max-w-6xl flex-1 grid-rows-[auto_1fr] gap-x-8 px-4 lg:grid-cols-[16rem_minmax(0,1fr)] lg:grid-rows-1">
-      <aside className="pt-6 lg:sticky lg:top-0 lg:max-h-dvh lg:self-start lg:overflow-y-auto lg:pb-6">
-        <h2 className="font-medium">Historial</h2>
-        {history.length === 0 ? (
-          <p className="mt-2 text-sm text-muted">Tus preguntas se guardan en este navegador.</p>
-        ) : (
-          <>
-            <ul className="mt-2 max-h-32 overflow-y-auto lg:max-h-none">
-              {history.map((entry) => (
-                <li key={`${entry.date}${entry.question}`}>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => rerunFromHistory(entry.question, entry.sql)}
-                    className="w-full rounded px-2 py-1.5 text-left text-sm hover:bg-line disabled:opacity-50"
-                  >
-                    {entry.question}
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <button type="button" onClick={() => clearHistory(databaseName)} className="button-quiet mt-3">
-              Borrar historial
-            </button>
-          </>
-        )}
+    <div className="grid w-full flex-1 grid-rows-[auto_1fr] lg:grid-cols-[17rem_minmax(0,1fr)] lg:grid-rows-1">
+      <aside className="border-b border-line bg-panel lg:border-b-0 lg:border-r">
+        <div className="px-3 py-4 lg:sticky lg:top-0 lg:max-h-dvh lg:overflow-y-auto lg:py-6">
+          <h2 className="px-2 font-sans text-xs font-medium text-muted">Historial</h2>
+          {history.length === 0 ? (
+            <p className="mt-2 px-2 text-sm text-muted">Tus preguntas se guardan en este navegador.</p>
+          ) : (
+            <>
+              <ul className="mt-2 max-h-32 overflow-y-auto lg:max-h-none">
+                {history.map((entry) => (
+                  <li key={`${entry.date}${entry.question}`}>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => rerunFromHistory(entry.question, entry.sql)}
+                      className="w-full rounded-[10px] px-2 py-1.5 text-left text-sm transition-colors duration-150 hover:bg-hover disabled:opacity-50"
+                    >
+                      {entry.question}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                onClick={() => clearHistory(databaseName)}
+                className="button-quiet ml-2 mt-3"
+              >
+                <Trash2 aria-hidden size={16} strokeWidth={1.75} />
+                Borrar historial
+              </button>
+            </>
+          )}
+        </div>
       </aside>
 
-      <main className="flex min-w-0 flex-col">
-        <div className="flex-1 py-6">
+      <main className="mx-auto flex w-full min-w-0 max-w-3xl flex-col px-4">
+        <div className="flex-1 py-10">
           {turns.length === 0 && (
             <section>
-              <h2 className="mb-3 text-lg font-semibold">Preguntale algo a la base</h2>
+              <h2 className="mb-6 text-3xl font-medium">Preguntale algo a la base</h2>
               <ul className="space-y-2">
                 {EXAMPLES.map((example) => (
                   <li key={example}>
                     <button
                       type="button"
                       onClick={() => ask(example)}
-                      className="w-full rounded border border-line px-3 py-2 text-left hover:bg-line"
+                      className="card w-full px-4 py-3 text-left transition-colors duration-150 hover:border-axis hover:bg-hover"
                     >
                       {example}
                     </button>
@@ -236,7 +240,7 @@ export function Chat({ database }: { database: Database | null }) {
               key={turn.id}
               ref={index === turns.length - 1 ? lastTurn : undefined}
               // El último turno ocupa la pantalla: así queda arriba aunque la respuesta tarde
-              className="scroll-mt-6 last:min-h-[calc(100dvh-8rem)]"
+              className="scroll-mt-6 last:min-h-[calc(100dvh-10rem)]"
             >
               <TurnView
                 turn={turn}
@@ -248,24 +252,9 @@ export function Chat({ database }: { database: Database | null }) {
           ))}
         </div>
 
-        <form
-          onSubmit={handleSubmit}
-          className="sticky bottom-0 flex gap-2 border-t border-line bg-surface py-4"
-        >
-          <input
-            aria-label="Tu pregunta"
-            value={question}
-            onChange={(event) => setQuestion(event.target.value)}
-            placeholder="¿Cuánto se vendió en Heredia este año?"
-            required
-            minLength={3}
-            maxLength={500}
-            className="min-w-0 flex-1 rounded border border-axis bg-surface px-3 py-2"
-          />
-          <button type="submit" disabled={busy} className="button-primary">
-            Preguntar
-          </button>
-        </form>
+        <div className="sticky bottom-0 bg-surface pb-5 pt-2">
+          <QuestionBox value={question} busy={busy} onChange={setQuestion} onAsk={ask} />
+        </div>
       </main>
     </div>
   );

@@ -1,75 +1,200 @@
 @import "tailwindcss";
 
+/* Cada color define su par claro y oscuro. El tema sigue al sistema, salvo que
+   <html data-theme="light|dark"> lo fije. */
 :root {
-  color-scheme: light;
-  --surface: #ffffff;
-  --foreground: #191919;
-  --muted: #666666;
-  --line: #e7e7e7;
-  --axis: #c2c2c2;
-  --edge: #8a8a8a;
-  --danger: #b42324;
+  color-scheme: light dark;
+  --surface: light-dark(#faf9f6, #262522);
+  --panel: light-dark(#f0eee8, #1e1d1a);
+  --raised: light-dark(#ffffff, #2f2e2a);
+  --hover: light-dark(#e7e4db, #37352f);
+  --foreground: light-dark(#2b2a27, #ebe8e1);
+  --muted: light-dark(#6b6860, #a8a499);
+  --line: light-dark(#e8e5dc, #383631);
+  --axis: light-dark(#d6d2c6, #4a4841);
+  --edge: light-dark(#a09b8e, #79756a);
+  --accent: light-dark(#b0573a, #b05a3c);
+  --accent-hover: light-dark(#994a30, #c0664a);
+  --on-accent: #ffffff;
+  --danger: light-dark(#a8322d, #ee938c);
+  --shadow: light-dark(rgb(60 50 30 / 0.06), rgb(0 0 0 / 0.25));
+
+  --code: light-dark(#f5f3ee, #2c2b27);
+  --code-keyword: light-dark(#9a4a2f, #e0a084);
+  --code-string: light-dark(#4d6b35, #a9c48c);
+  --code-number: light-dark(#8a5a12, #dcb571);
+  --code-function: light-dark(#3d6390, #9dbde0);
+  --code-comment: light-dark(#6b6860, #a8a499);
+
   /* Paleta de series: el orden está validado para daltonismo, no lo cambies */
-  --series-1: #257de0;
-  --series-2: #f47230;
-  --series-3: #00b894;
-  --series-4: #f2a600;
-  --series-5: #ee7fac;
-  --series-6: #008a17;
-  --series-7: #6a4ce2;
-  --series-8: #ec4647;
+  --series-1: light-dark(#3f74b5, #5c8cc6);
+  --series-2: light-dark(#dd8458, #da8150);
+  --series-3: light-dark(#05836a, #08866c);
+  --series-4: light-dark(#bd8c28, #bd8d2c);
+  --series-5: light-dark(#d488a9, #d8789f);
+  --series-6: light-dark(#3a7a3c, #3d8a42);
+  --series-7: light-dark(#7d6bc0, #9687d6);
+  --series-8: light-dark(#cf6565, #d06464);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --surface: #191919;
-    --foreground: #efefef;
-    --muted: #9c9c9c;
-    --line: #303030;
-    --axis: #474747;
-    --edge: #787878;
-    --danger: #f08a8a;
-    --series-1: #338ced;
-    --series-2: #e76624;
-    --series-3: #00a888;
-    --series-4: #d28e05;
-    --series-5: #e24d8b;
-    --series-6: #0aac23;
-    --series-7: #9887ef;
-    --series-8: #eb6263;
-  }
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 @theme inline {
   --color-surface: var(--surface);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-hover: var(--hover);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-axis: var(--axis);
+  --color-accent: var(--accent);
   --color-danger: var(--danger);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-code: var(--code);
+  --shadow-soft: 0 1px 2px var(--shadow), 0 4px 16px var(--shadow);
+  --font-sans: var(--font-inter);
+  --font-serif: var(--font-source-serif);
+  --font-mono: var(--font-jetbrains-mono);
 }
 
 body {
   background: var(--surface);
   color: var(--foreground);
-  font-family: var(--font-sans), system-ui, sans-serif;
+  font-family: var(--font-inter), system-ui, sans-serif;
+}
+
+@layer base {
+  h1,
+  h2 {
+    font-family: var(--font-source-serif), Georgia, serif;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  summary,
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+
+  ::placeholder {
+    color: var(--muted);
+  }
+
+  input[type="checkbox"] {
+    accent-color: var(--accent);
+  }
 }
 
 @layer components {
   .button-primary {
-    @apply rounded bg-foreground px-4 py-2 text-sm font-medium text-surface disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-[10px] bg-accent px-4 py-2 text-sm font-medium transition-colors duration-150 disabled:opacity-50;
+    color: var(--on-accent);
+  }
+  .button-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
   }
   .button-quiet {
-    @apply rounded border border-axis px-3 py-1.5 text-sm hover:bg-line;
+    @apply inline-flex items-center justify-center gap-2 rounded-[10px] border border-line bg-raised px-3 py-1.5 text-sm transition-colors duration-150 hover:bg-hover disabled:opacity-50;
+  }
+  .field {
+    @apply w-full rounded-[10px] border border-axis bg-raised px-3 py-2 transition-colors duration-150 disabled:opacity-60;
+  }
+  .card {
+    @apply rounded-xl border border-line bg-raised shadow-soft;
+  }
+  .link {
+    @apply underline decoration-axis underline-offset-4 transition-colors duration-150 hover:decoration-accent;
+  }
+  /* Respuestas y explicaciones: se leen como texto, no como interfaz */
+  .prose-answer {
+    @apply font-serif text-[1.0625rem] leading-relaxed;
+  }
+
+  .data-table {
+    @apply w-full text-left text-sm;
+  }
+  .data-table thead {
+    @apply sticky top-0 z-10 bg-raised text-muted shadow-[0_1px_0_var(--axis)];
+  }
+  .data-table th {
+    @apply px-4 py-2.5 text-xs font-medium;
+  }
+  .data-table td {
+    @apply px-4 py-2.5;
+  }
+  .data-table tbody tr {
+    @apply border-t border-line transition-colors duration-100 hover:bg-surface;
+  }
+
+  .sql-text {
+    @apply whitespace-pre-wrap p-4 font-mono text-[0.8125rem] leading-relaxed [overflow-wrap:anywhere];
+    tab-size: 2;
+    font-variant-ligatures: none;
+  }
+  .sql-keyword {
+    color: var(--code-keyword);
+  }
+  .sql-string {
+    color: var(--code-string);
+  }
+  .sql-number {
+    color: var(--code-number);
+  }
+  .sql-function {
+    color: var(--code-function);
+  }
+  .sql-comment {
+    color: var(--code-comment);
+    font-style: italic;
+  }
+}
+
+.appear {
+  animation: appear 200ms ease-out;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }
 
 /* Diagrama de la base: los puntos de conexión solo anclan las líneas */
 .react-flow {
-  --xy-background-color: var(--surface);
+  --xy-background-color: transparent;
+  --xy-controls-button-background-color: var(--raised);
+  --xy-controls-button-background-color-hover: var(--hover);
+  --xy-controls-button-color: var(--foreground);
+  --xy-controls-button-color-hover: var(--foreground);
+  --xy-controls-button-border-color: var(--line);
+  --xy-controls-box-shadow: 0 1px 4px var(--shadow);
+  --xy-attribution-background-color: transparent;
+}
+
+.react-flow__controls {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
 }
 
 /* Una línea que pasa sobre una tabla no debe quedarse con el clic */

@@ -7,7 +7,7 @@ from app.api.rules import router as rules_router
 from app.api.schema import router as schema_router
 from app.api.status import router as status_router
 
-app = FastAPI(title="Agente SQL con IA")
+app = FastAPI(title="MG Assistant")
 app.include_router(status_router)
 app.include_router(ask_router)
 app.include_router(schema_router)

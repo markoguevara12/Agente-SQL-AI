@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { AdminPanel } from "@/components/admin-panel";
 import { readBackend, readDatabases } from "@/lib/backend";
 
-export const metadata: Metadata = { title: "Administrar · Agente SQL con IA" };
+export const metadata: Metadata = { title: "Administrar" };
 
 async function LoadedPanel() {
   await connection();
@@ -39,8 +39,8 @@ async function LoadedPanel() {
 
 export default function AdminPage() {
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">
-      <h1 className="mb-4 text-lg font-semibold">Administrar la base</h1>
+    <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10">
+      <h1 className="mb-4 text-3xl font-medium">Administrar la base</h1>
       <Suspense fallback={<p className="text-muted">Cargando…</p>}>
         <LoadedPanel />
       </Suspense>

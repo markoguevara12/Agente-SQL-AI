@@ -5,7 +5,7 @@ import { Explorer } from "@/components/explorer";
 import { readBackend, readDatabases } from "@/lib/backend";
 import type { DatabaseSchema } from "@/lib/types";
 
-export const metadata: Metadata = { title: "Explorar la base · Agente SQL con IA" };
+export const metadata: Metadata = { title: "Explorar la base" };
 
 async function LoadedExplorer() {
   await connection();
@@ -26,7 +26,7 @@ async function LoadedExplorer() {
 
 export default function ExplorePage() {
   return (
-    <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-4">
+    <main className="mx-auto flex w-full max-w-[100rem] flex-1 flex-col px-4">
       <h1 className="sr-only">Explorar la base</h1>
       <Suspense fallback={<p className="py-6 text-muted">Leyendo el esquema…</p>}>
         <LoadedExplorer />

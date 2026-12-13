@@ -12,9 +12,8 @@ import {
 import { proposalHandoff } from "@/lib/handoff";
 import type { Execution, Proposal } from "@/lib/types";
 import { ResultTable } from "./result-table";
+import { SqlCode } from "./sql-code";
 import { SqlEditor } from "./sql-editor";
-
-const FIELD = "w-full rounded border border-axis bg-surface px-3 py-2";
 
 type Outcome = { proposal: Proposal } & (
   | { status: "done"; execution: Execution }
@@ -55,7 +54,7 @@ function KeyForm({ onUnlock }: { onUnlock: (key: string) => void }) {
         required
         value={key}
         onChange={(event) => setKey(event.target.value)}
-        className={FIELD}
+        className="field"
       />
       <p className="mt-1 text-sm text-muted">
         Está en el archivo .env, en ADMIN_KEY. Se olvida al recargar la página.
@@ -98,14 +97,12 @@ function ProposalReview({
   }
 
   return (
-    <section aria-label="Propuesta para aprobar" className="mt-6 rounded border border-axis p-4">
-      <h2 className="text-lg font-semibold text-balance">{proposal.request}</h2>
-      <p className="mt-2">
+    <section aria-label="Propuesta para aprobar" className="card appear mt-6 p-5">
+      <h2 className="text-xl font-medium text-balance">{proposal.request}</h2>
+      <p className="prose-answer mt-2">
         {proposal.explanation ?? "La IA no pudo explicarla. Revisá el SQL antes de aprobar."}
       </p>
-      <pre className="my-3 overflow-x-auto rounded border border-line p-3 font-mono text-sm">
-        {proposal.sql}
-      </pre>
+      <SqlCode sql={proposal.sql} />
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         <dt className="text-muted">Tablas</dt>
         <dd className="font-mono">{proposal.tables.join(", ") || "ninguna"}</dd>
@@ -144,7 +141,7 @@ function ProposalReview({
               spellCheck={false}
               value={confirmation}
               onChange={(event) => setConfirmation(event.target.value)}
-              className={`${FIELD} font-mono`}
+              className="field font-mono"
             />
           </div>
         )}
@@ -159,7 +156,7 @@ function ProposalReview({
             maxLength={80}
             value={approver}
             onChange={(event) => onApproverChange(event.target.value)}
-            className={FIELD}
+            className="field"
           />
         </div>
         <div className="flex flex-wrap gap-2">
@@ -177,7 +174,7 @@ function ProposalReview({
 
 function OutcomeView({ outcome }: { outcome: Outcome }) {
   return (
-    <li className="border-t border-line py-3">
+    <li className="border-t border-line py-4">
       <p className="font-medium">{outcome.proposal.request}</p>
       {outcome.status === "done" && (
         <p className="text-sm text-muted">{describeExecution(outcome.execution)}</p>
@@ -186,9 +183,7 @@ function OutcomeView({ outcome }: { outcome: Outcome }) {
         <p className="text-sm text-muted">Rechazada. No se ejecutó.</p>
       )}
       {outcome.status === "failed" && <p className="text-sm text-danger">{outcome.message}</p>}
-      <pre className="mt-2 overflow-x-auto font-mono text-xs text-muted">
-        {outcome.proposal.sql}
-      </pre>
+      <SqlCode sql={outcome.proposal.sql} />
       {outcome.status === "done" && outcome.execution.result && (
         <div className="mt-2">
           <ResultTable result={outcome.execution.result} />
@@ -283,7 +278,7 @@ export function AdminPanel() {
           value={request}
           onChange={(event) => setRequest(event.target.value)}
           placeholder="Subí 5% el precio de los productos de limpieza"
-          className={FIELD}
+          className="field"
         />
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <button type="submit" disabled={busy} className="button-primary">
@@ -327,7 +322,7 @@ export function AdminPanel() {
 
       {outcomes.length > 0 && (
         <section className="mt-8" aria-live="polite">
-          <h2 className="mb-2 font-medium">En esta sesión</h2>
+          <h2 className="mb-2 text-xl font-medium">En esta sesión</h2>
           <ul>
             {outcomes.map((outcome) => (
               <OutcomeView key={outcome.proposal.id} outcome={outcome} />

@@ -1,6 +1,8 @@
 "use client";
 
+import { ChevronRight, Play, Undo2 } from "lucide-react";
 import { useState } from "react";
+import { SqlTokens } from "./sql-code";
 
 export function SqlEditor({
   sql,
@@ -23,23 +25,38 @@ export function SqlEditor({
 
   return (
     <details
-      className="mt-4"
+      className="group mt-4"
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className="cursor-pointer text-sm font-medium">{title}</summary>
-      <textarea
-        aria-label="SQL de la consulta"
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && canRun) onRun(draft);
-        }}
-        rows={Math.min(draft.split("\n").length + 1, 20)}
-        maxLength={10_000}
-        spellCheck={false}
-        className="mt-2 w-full rounded border border-axis bg-surface p-3 font-mono text-sm"
-      />
+      <summary className="inline-flex list-none items-center gap-1 text-sm text-muted transition-colors duration-150 hover:text-foreground">
+        <ChevronRight
+          aria-hidden
+          size={16}
+          strokeWidth={1.75}
+          className="transition-transform duration-150 group-open:rotate-90"
+        />
+        {title}
+      </summary>
+      <div className="mt-2 max-h-[28rem] overflow-y-auto rounded-xl border border-line bg-code focus-within:border-accent">
+        {/* El texto con colores va debajo y da el alto; el campo, transparente, encima */}
+        <div className="grid">
+          <pre aria-hidden className="sql-text col-start-1 row-start-1">
+            <SqlTokens sql={draft} />{" "}
+          </pre>
+          <textarea
+            aria-label="SQL de la consulta"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && canRun) onRun(draft);
+            }}
+            maxLength={10_000}
+            spellCheck={false}
+            className="sql-text col-start-1 row-start-1 resize-none overflow-hidden bg-transparent text-transparent caret-foreground outline-none selection:bg-accent/25 selection:text-transparent"
+          />
+        </div>
+      </div>
       <div className="mt-2 flex gap-2">
         <button
           type="button"
@@ -47,10 +64,12 @@ export function SqlEditor({
           onClick={() => onRun(draft)}
           className="button-primary"
         >
+          <Play aria-hidden size={16} strokeWidth={1.75} />
           {action}
         </button>
         {draft !== sql && (
           <button type="button" onClick={() => setDraft(sql)} className="button-quiet">
+            <Undo2 aria-hidden size={16} strokeWidth={1.75} />
             Deshacer cambios
           </button>
         )}

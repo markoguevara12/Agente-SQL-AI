@@ -41,8 +41,11 @@ async function Navigation() {
 export function SiteHeader() {
   return (
     <header className="border-b border-line">
-      <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-6 gap-y-1 px-4 py-3">
-        <p className="font-semibold">Agente SQL con IA</p>
+      <div className="mx-auto flex w-full max-w-[100rem] flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 lg:h-14 lg:flex-nowrap lg:py-0">
+        <p className="flex items-baseline gap-2 whitespace-nowrap">
+          <span className="font-serif text-lg font-semibold">MG Assistant</span>
+          <span className="hidden text-sm text-muted xl:inline">Preguntale a tu base de datos</span>
+        </p>
         <Suspense fallback={<NavLinks admin={false} />}>
           <Navigation />
         </Suspense>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { explainTable, QueryError } from "@/lib/client";
@@ -55,16 +56,19 @@ export function Explorer({ schema }: { schema: DatabaseSchema }) {
   }
 
   return (
-    <div className="grid flex-1 gap-6 py-6 lg:h-[calc(100dvh-3.5rem)] lg:flex-none lg:grid-cols-[12rem_minmax(0,1fr)_20rem] lg:grid-rows-1">
+    <div className="grid flex-1 gap-6 py-6 lg:h-[calc(100dvh-3.5rem-1px)] lg:flex-none lg:grid-cols-[12rem_minmax(0,1fr)_20rem] lg:grid-rows-1">
       <aside className="flex min-h-0 flex-col">
-        <input
-          type="search"
-          aria-label="Buscar tabla o columna"
-          placeholder="Buscar tabla o columna"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          className="w-full rounded border border-axis bg-surface px-3 py-2 text-sm"
-        />
+        <div className="relative">
+          <Search aria-hidden size={16} strokeWidth={1.75} className="absolute left-3 top-2.5 text-muted" />
+          <input
+            type="search"
+            aria-label="Buscar tabla o columna"
+            placeholder="Buscar"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            className="field pl-9 text-sm"
+          />
+        </div>
         <ul className="mt-2 max-h-40 overflow-y-auto lg:max-h-none">
           {matches.map(({ name }) => (
             <li key={name}>
@@ -72,7 +76,7 @@ export function Explorer({ schema }: { schema: DatabaseSchema }) {
                 type="button"
                 aria-pressed={name === selected}
                 onClick={() => select(name)}
-                className="w-full rounded px-3 py-1.5 text-left font-mono text-sm hover:bg-line aria-pressed:bg-line aria-pressed:font-semibold"
+                className="w-full rounded-[10px] px-3 py-1.5 text-left font-mono text-sm transition-colors duration-150 hover:bg-hover aria-pressed:bg-panel aria-pressed:font-semibold"
               >
                 {name}
               </button>
@@ -98,7 +102,7 @@ export function Explorer({ schema }: { schema: DatabaseSchema }) {
             <p className="text-muted">Línea punteada: relación deducida por los nombres</p>
           )}
         </div>
-        <div className="h-[26rem] rounded border border-line lg:h-auto lg:min-h-0 lg:flex-1">
+        <div className="h-[26rem] overflow-hidden rounded-xl border border-line bg-panel/50 lg:h-auto lg:min-h-0 lg:flex-1">
           <SchemaDiagram
             tables={visible}
             relations={relations}

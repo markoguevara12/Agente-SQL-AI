@@ -4,19 +4,19 @@ import type { QueryResult } from "@/lib/types";
 export function ResultTable({ result }: { result: QueryResult }) {
   return (
     <div
-      className="max-h-96 overflow-auto rounded border border-line"
+      className="card max-h-96 overflow-auto"
       tabIndex={0}
       role="region"
       aria-label="Tabla de resultados"
     >
-      <table className="w-full text-left text-sm">
-        <thead className="sticky top-0 bg-surface shadow-[0_1px_0_var(--axis)]">
+      <table className="data-table">
+        <thead>
           <tr>
             {result.columns.map((column, index) => (
               <th
                 key={index}
                 scope="col"
-                className={`whitespace-nowrap px-3 py-2 font-medium ${
+                className={`whitespace-nowrap ${
                   typeof result.rows[0]?.[index] === "number" ? "text-right" : ""
                 }`}
               >
@@ -27,11 +27,11 @@ export function ResultTable({ result }: { result: QueryResult }) {
         </thead>
         <tbody>
           {result.rows.map((row, rowIndex) => (
-            <tr key={rowIndex} className="border-t border-line">
+            <tr key={rowIndex}>
               {row.map((value, index) => (
                 <td
                   key={index}
-                  className={`px-3 py-2 ${typeof value === "number" ? "text-right tabular-nums" : ""}`}
+                  className={typeof value === "number" ? "text-right tabular-nums" : undefined}
                 >
                   {formatCell(value, result.columns[index])}
                 </td>
