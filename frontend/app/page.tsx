@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-
-const API_URL = process.env.API_URL ?? "http://127.0.0.1:8000";
+import { API_URL } from "@/lib/api";
+import { AskForm } from "./ask-form";
 
 type Health = { status: "ok"; database: string };
 type TableInfo = { name: string; rows: number };
@@ -69,11 +69,15 @@ async function Status() {
 
 export default function Home() {
   return (
-    <main className="mx-auto w-full max-w-xl px-6 py-16">
-      <h1 className="mb-4 text-2xl font-semibold">Agente SQL con IA</h1>
-      <Suspense fallback={<p>Consultando la base…</p>}>
-        <Status />
-      </Suspense>
+    <main className="mx-auto w-full max-w-4xl px-6 py-16">
+      <h1 className="mb-8 text-2xl font-semibold">Agente SQL con IA</h1>
+      <AskForm />
+      <section className="mt-16 max-w-xl">
+        <h2 className="mb-2 text-lg font-semibold">Estado de la base</h2>
+        <Suspense fallback={<p>Consultando la base…</p>}>
+          <Status />
+        </Suspense>
+      </section>
     </main>
   );
 }

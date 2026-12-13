@@ -1,0 +1,49 @@
+"""Ejecución de consultas ya validadas, con límite de tiempo y de filas."""
+
+import time
+from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import Engine, text
+
+
+@dataclass(frozen=True)
+class Resultado:
+    columnas: list[str]
+    filas: list[list[Any]]
+    truncado: bool
+    duracion_ms: int
+
+
+def _a_json(valor: Any) -> Any:
+    if valor is None or isinstance(valor, (bool, int, float, str, date, datetime)):
+        return valor
+    if isinstance(valor, Decimal):
+        if not valor.is_finite():
+            return str(valor)
+        return int(valor) if valor == valor.to_integral_value() else float(valor)
+    return str(valor)
+
+
+def ejecutar_consulta(engine: Engine, sql: str, max_filas: int, max_segundos: int) -> Resultado:
+    inicio = time.perf_counter()
+    with engine.connect() as conn:
+        conn.execute(text("SET TRANSACTION READ ONLY"))
+        conn.execute(text("SELECT set_config('statement_timeout', :ms, true)"),
+                     {"ms": str(max_segundos * 1000)})
+        # stream_results usa un cursor del servidor: no trae a memoria más que el tope.
+        # no_parameters evita que un % dentro de un LIKE se tome como parámetro.
+        cursor = conn.execution_options(
+            stream_results=True, max_row_buffer=max_filas + 1, no_parameters=True
+        ).exec_driver_sql(sql)
+        columnas = list(cursor.keys())
+        filas = cursor.fetchmany(max_filas + 1)
+        cursor.close()
+    return Resultado(
+        columnas=columnas,
+        filas=[[_a_json(v) for v in fila] for fila in filas[:max_filas]],
+        truncado=len(filas) > max_filas,
+        duracion_ms=round((time.perf_counter() - inicio) * 1000),
+    )

@@ -24,7 +24,7 @@ class TableInfo(BaseModel):
     rows: int
 
 
-def _sin_conexion(error: OperationalError) -> HTTPException:
+def sin_conexion(error: OperationalError) -> HTTPException:
     # El detalle va al log: puede incluir host y usuario
     logger.warning("No se pudo consultar la base: %s", error)
     return HTTPException(status_code=503, detail="No hay conexión con la base de datos")
@@ -36,7 +36,7 @@ def health(engine: ReadonlyEngine) -> Health:
         with engine.connect() as conn:
             nombre = conn.execute(text("SELECT current_database()")).scalar_one()
     except OperationalError as error:
-        raise _sin_conexion(error) from error
+        raise sin_conexion(error) from error
     return Health(status="ok", database=nombre)
 
 
@@ -52,4 +52,4 @@ def tables(engine: ReadonlyEngine) -> list[TableInfo]:
                 for nombre in sorted(inspect(conn).get_table_names())
             ]
     except OperationalError as error:
-        raise _sin_conexion(error) from error
+        raise sin_conexion(error) from error

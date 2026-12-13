@@ -1,7 +1,9 @@
+import os
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import SecretStr
+from dotenv import dotenv_values
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -19,6 +21,17 @@ class Settings(BaseSettings):
     postgres_db: str
     postgres_readonly_user: str
     postgres_readonly_password: SecretStr
+
+    llm_provider: str
+    llm_model: str
+
+    query_timeout_seconds: int = Field(default=15, ge=1, le=300)
+    query_max_rows: int = Field(default=500, ge=1, le=10_000)
+
+    def llm_api_key(self) -> str | None:
+        """Busca <PROVEEDOR>_API_KEY. Ollama no usa clave."""
+        nombre = f"{self.llm_provider.upper()}_API_KEY"
+        return os.environ.get(nombre) or dotenv_values(RAIZ / ".env").get(nombre) or None
 
 
 @lru_cache
