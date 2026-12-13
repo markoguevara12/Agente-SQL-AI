@@ -1,0 +1,4 @@
+* text=auto
+# Estos scripts corren dentro del contenedor Linux: con CRLF fallan.
+*.sh text eol=lf
+*.sql text eol=lf
