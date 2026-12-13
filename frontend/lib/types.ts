@@ -7,6 +7,38 @@ export type Database = {
   admin: boolean;
 };
 
+export type RuleType = "stock_minimo" | "cliente_inactivo" | "venta_grande";
+
+export type Group = {
+  id: number;
+  name: string;
+  /** Códigos exactos, o prefijos terminados en asterisco. */
+  patterns: string[];
+};
+
+/** Sin grupo ni código, vale para toda la base. */
+export type Rule = {
+  id: number;
+  type: RuleType;
+  value: number;
+  group_id: number | null;
+  code: string | null;
+};
+
+export type RuleBook = { groups: Group[]; rules: Rule[] };
+
+export type RuleDraft = {
+  type: RuleType;
+  value: number | null;
+  group: string | null;
+  code: string | null;
+  /** Solo para crear el grupo junto con la regla. */
+  patterns: string[];
+};
+
+/** Regla dictada en el chat, todavía sin guardar. */
+export type RuleProposal = { rule: RuleDraft; book: RuleBook };
+
 export type Cell = string | number | boolean | null;
 
 export type QueryResult = {

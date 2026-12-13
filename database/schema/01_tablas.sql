@@ -53,7 +53,8 @@ CREATE TABLE productos (
     categoria_id  integer NOT NULL REFERENCES categorias (id),
     proveedor_id  integer NOT NULL REFERENCES proveedores (id),
     precio        numeric(12, 2) NOT NULL CHECK (precio > 0),
-    costo         numeric(12, 2) NOT NULL CHECK (costo > 0)
+    costo         numeric(12, 2) NOT NULL CHECK (costo > 0),
+    codigo        varchar(20) NOT NULL UNIQUE
 );
 
 CREATE TABLE inventario (
@@ -113,6 +114,7 @@ COMMENT ON COLUMN empleados.salario              IS 'Salario mensual en colones'
 COMMENT ON TABLE  clientes                       IS 'Comercios que compran a la distribuidora';
 COMMENT ON COLUMN productos.precio               IS 'Precio de lista actual en colones';
 COMMENT ON COLUMN productos.costo                IS 'Costo actual en colones';
+COMMENT ON COLUMN productos.codigo               IS 'Código: tres letras de la categoría (ABA, BEB, LIM, CUI, OTR), guion y número';
 COMMENT ON TABLE  inventario                     IS 'Existencias actuales por producto y sucursal';
 COMMENT ON COLUMN inventario.minimo              IS 'Por debajo de esta cantidad hay que reabastecer';
 COMMENT ON COLUMN ventas.estado                  IS 'completada: pagada; pendiente: con saldo por cobrar; anulada: no cuenta como venta';

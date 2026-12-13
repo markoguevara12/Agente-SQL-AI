@@ -17,6 +17,7 @@ productos:
   columnas:
     precio: Precio de lista actual en colones
     costo: Costo actual en colones
+    codigo: "Código: tres letras de la categoría (ABA, BEB, LIM, CUI, OTR), guion y número"
 inventario:
   descripcion: Existencias actuales por producto y sucursal
   columnas:

@@ -42,7 +42,7 @@ COLUMNAS = {
     "clientes": ["id", "nombre", "tipo", "provincia_id", "fecha_registro"],
     "categorias": ["id", "nombre"],
     "proveedores": ["id", "nombre", "pais", "tiempo_entrega_dias"],
-    "productos": ["id", "nombre", "categoria_id", "proveedor_id", "precio", "costo"],
+    "productos": ["id", "nombre", "categoria_id", "proveedor_id", "precio", "costo", "codigo"],
     "inventario": ["producto_id", "sucursal_id", "existencias", "minimo"],
     "ventas": ["id", "cliente_id", "empleado_id", "sucursal_id", "fecha", "estado", "total"],
     "detalle_venta": ["id", "venta_id", "producto_id", "cantidad", "precio_unitario", "descuento"],
@@ -198,8 +198,10 @@ class Generador:
                     for presentacion, precio_base in presentaciones:
                         precio = round(precio_base * r.uniform(0.9, 1.15) / 5) * 5
                         costo = round(precio * r.uniform(0.62, 0.86))
-                        filas.append((len(filas) + 1, f"{tipo} {marca} {presentacion}",
-                                      categoria_id, proveedor_id, f"{precio}.00", f"{costo}.00"))
+                        producto_id = len(filas) + 1
+                        filas.append((producto_id, f"{tipo} {marca} {presentacion}",
+                                      categoria_id, proveedor_id, f"{precio}.00", f"{costo}.00",
+                                      f"{categoria[:3].upper()}-{producto_id:04d}"))
                         peso = min(r.paretovariate(1.1), 30)  # productos estrella
                         self.precio.append(precio)
                         self.peso_normal.append(peso)

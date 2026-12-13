@@ -29,16 +29,17 @@ export async function readBackend<T>(path: string): Promise<T | null> {
   }
 }
 
-export async function forwardPost(path: string, request: Request) {
+/** Reenvía el pedido al backend con el mismo método. */
+export async function forward(path: string, request: Request) {
   const url = `${API_URL}${await withDatabase(path)}`;
   try {
     const response = await fetch(url, {
-      method: "POST",
+      method: request.method,
       headers: {
         "Content-Type": "application/json",
         "X-Admin-Key": request.headers.get("X-Admin-Key") ?? "",
       },
-      body: await request.text(),
+      body: (await request.text()) || undefined,
       signal: AbortSignal.timeout(240_000),
     });
     if (response.status === 204) return new Response(null, { status: 204 });

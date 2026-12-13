@@ -7,7 +7,9 @@ from sqlalchemy.exc import DBAPIError
 from app.agent import sql_generator
 from app.agent.llm import LimiteIA
 from app.api.ask import get_auditor
+from app.api.rules import get_reglas
 from app.db.executor import ejecutar_consulta
+from app.db.reglas import Reglas
 from app.db.schema import describir_esquema, leer_esquema
 from app.main import app
 from app.security.audit import ErrorAuditoria
@@ -20,6 +22,7 @@ def registros():
     """Reemplaza la auditoría por una lista, para no ensuciar la tabla real."""
     guardados = []
     app.dependency_overrides[get_auditor] = lambda: guardados.append
+    app.dependency_overrides[get_reglas] = lambda: Reglas()
     yield guardados
     app.dependency_overrides.clear()
 

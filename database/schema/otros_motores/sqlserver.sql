@@ -52,7 +52,8 @@ CREATE TABLE productos (
     categoria_id  integer NOT NULL REFERENCES categorias (id),
     proveedor_id  integer NOT NULL REFERENCES proveedores (id),
     precio        numeric(12, 2) NOT NULL CHECK (precio > 0),
-    costo         numeric(12, 2) NOT NULL CHECK (costo > 0)
+    costo         numeric(12, 2) NOT NULL CHECK (costo > 0),
+    codigo        nvarchar(20) NOT NULL UNIQUE
 );
 
 CREATE TABLE inventario (

@@ -77,6 +77,7 @@ Completá esta sección a medida que se creen los scripts:
 - Cargar datos (cerca de 1 minuto): `cd backend && uv run python ../database/seed/generate.py` (con `--reset` borra y vuelve a cargar)
 - Los scripts de `database/schema/` solo corren con el volumen vacío. Para aplicar cambios del esquema: `docker compose down -v` (borra la base) y volver a levantar y cargar
 - Crear `agente_app` en una base anterior a la etapa 7 (una sola vez; muda la auditoría y borra la vieja): `docker compose up -d --wait` y `docker compose exec postgres bash /docker-entrypoint-initdb.d/03_base_app.sh`
+- Crear las reglas de negocio en una base anterior a la etapa 7b (una sola vez, con `POSTGRES_RULES_USER` y `POSTGRES_RULES_PASSWORD` en `.env`): `docker compose up -d --wait` y `docker compose exec postgres bash /docker-entrypoint-initdb.d/05_reglas.sh`. La columna `productos.codigo` también es de esa etapa: en una base anterior, volvé a crear el esquema y cargar
 - Aplicar el usuario administrador a una base creada antes de la etapa 6 (una sola vez): `docker compose exec postgres bash /docker-entrypoint-initdb.d/04_administrador.sh`
 - Activar el modo administrador: `ADMIN_ENABLED=true` en `.env` y reiniciar el backend. La clave para entrar es `ADMIN_KEY`
 - Ver la auditoría: `docker compose exec postgres sh -c 'psql -U $POSTGRES_USER -d $APP_DB -c "SELECT * FROM ejecuciones ORDER BY id DESC LIMIT 20"'`

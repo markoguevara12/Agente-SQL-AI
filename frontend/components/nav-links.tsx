@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 const LINKS = [
   { href: "/", label: "Preguntar" },
   { href: "/explorar", label: "Explorar la base" },
+  { href: "/reglas", label: "Reglas" },
 ];
 
 const ADMIN_PATH = "/administrar";

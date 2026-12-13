@@ -1,5 +1,5 @@
-import { forwardPost } from "@/lib/backend";
+import { forward } from "@/lib/backend";
 
 export async function POST(request: Request) {
-  return forwardPost("/ask", request);
+  return forward("/ask", request);
 }

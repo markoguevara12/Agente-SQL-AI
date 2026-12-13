@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     app_db: str = "agente_app"
     postgres_audit_user: str
     postgres_audit_password: SecretStr
+    postgres_rules_user: str
+    postgres_rules_password: SecretStr
 
     llm_provider: str
     llm_model: str

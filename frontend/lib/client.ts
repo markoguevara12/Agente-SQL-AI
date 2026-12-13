@@ -1,4 +1,13 @@
-import type { Execution, Explanation, PlanAnalysis, Proposal, QueryResult } from "./types";
+import type {
+  Execution,
+  Explanation,
+  PlanAnalysis,
+  Proposal,
+  QueryResult,
+  RuleBook,
+  RuleDraft,
+  RuleProposal,
+} from "./types";
 
 export class QueryError extends Error {
   readonly sql: string | null;
@@ -11,11 +20,20 @@ export class QueryError extends Error {
   }
 }
 
-async function post<T>(path: string, body: unknown, adminKey?: string): Promise<T> {
+function post<T>(path: string, body: unknown, adminKey?: string) {
+  return send<T>("POST", path, body, adminKey);
+}
+
+async function send<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  adminKey?: string,
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, {
-      method: "POST",
+      method,
       headers: {
         "Content-Type": "application/json",
         ...(adminKey && { "X-Admin-Key": adminKey }),
@@ -34,6 +52,11 @@ async function post<T>(path: string, body: unknown, adminKey?: string): Promise<
   if (typeof detail?.message === "string") {
     throw new QueryError(detail.message, detail.sql ?? null, response.status);
   }
+  // Validación del backend: los mensajes propios llegan con este prefijo
+  const invalid = Array.isArray(detail) ? detail.find((item) => item?.type === "value_error") : null;
+  if (invalid) {
+    throw new QueryError(invalid.msg.replace("Value error, ", ""), null, response.status);
+  }
   throw new QueryError("No se pudo completar el pedido.", null, response.status);
 }
 
@@ -41,7 +64,7 @@ export function askQuestion(
   question: string,
   previous: { question: string; sql: string } | null,
 ) {
-  return post<QueryResult>("/api/ask", { question, previous });
+  return post<QueryResult | RuleProposal>("/api/ask", { question, previous });
 }
 
 export function executeSql(sql: string, question: string) {
@@ -54,6 +77,22 @@ export function explainTable(name: string) {
 
 export function analyzePlan(sql: string, question: string) {
   return post<PlanAnalysis>("/api/plan", { sql, question });
+}
+
+export function saveRule(rule: RuleDraft) {
+  return post<RuleBook>("/api/rules", rule);
+}
+
+export function deleteRule(id: number) {
+  return send<RuleBook>("DELETE", `/api/rules/${id}`);
+}
+
+export function updateGroup(id: number, name: string, patterns: string[]) {
+  return send<RuleBook>("PUT", `/api/groups/${id}`, { name, patterns });
+}
+
+export function deleteGroup(id: number) {
+  return send<RuleBook>("DELETE", `/api/groups/${id}`);
 }
 
 export function checkAdminKey(key: string) {

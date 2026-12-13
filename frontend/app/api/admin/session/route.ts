@@ -1,5 +1,5 @@
-import { forwardPost } from "@/lib/backend";
+import { forward } from "@/lib/backend";
 
 export function POST(request: Request) {
-  return forwardPost("/admin/session", request);
+  return forward("/admin/session", request);
 }

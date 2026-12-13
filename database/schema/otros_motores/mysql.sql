@@ -57,6 +57,7 @@ CREATE TABLE productos (
     proveedor_id  integer NOT NULL,
     precio        numeric(12, 2) NOT NULL CHECK (precio > 0),
     costo         numeric(12, 2) NOT NULL CHECK (costo > 0),
+    codigo        varchar(20) NOT NULL UNIQUE,
     FOREIGN KEY (categoria_id) REFERENCES categorias (id),
     FOREIGN KEY (proveedor_id) REFERENCES proveedores (id)
 );

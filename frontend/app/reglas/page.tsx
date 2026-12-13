@@ -1,0 +1,40 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { connection } from "next/server";
+import { RulesPanel } from "@/components/rules-panel";
+import { readBackend, readDatabases } from "@/lib/backend";
+import type { RuleBook } from "@/lib/types";
+
+export const metadata: Metadata = { title: "Reglas · Agente SQL con IA" };
+
+async function LoadedRules() {
+  await connection();
+  const [book, { current }] = await Promise.all([readBackend<RuleBook>("/rules"), readDatabases()]);
+  if (!book) {
+    return (
+      <p role="alert" className="text-danger">
+        No se pudieron leer las reglas. Revisá el backend y PostgreSQL, y recargá la página.
+      </p>
+    );
+  }
+  return (
+    <>
+      <p className="mb-6">
+        Lo que la base no dice y el agente tiene que saber. Estas valen solo para{" "}
+        {current?.label ?? "la base elegida"}. La regla de un producto le gana a la de su grupo.
+      </p>
+      <RulesPanel book={book} />
+    </>
+  );
+}
+
+export default function RulesPage() {
+  return (
+    <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">
+      <h1 className="mb-2 text-lg font-semibold">Reglas de negocio</h1>
+      <Suspense fallback={<p className="text-muted">Cargando…</p>}>
+        <LoadedRules />
+      </Suspense>
+    </main>
+  );
+}

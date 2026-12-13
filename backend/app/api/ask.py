@@ -7,14 +7,17 @@ from sqlalchemy.exc import DBAPIError
 
 from app.agent.llm import ErrorIA, LimiteIA
 from app.agent.plan_analyzer import analizar
+from app.agent.rules import ReglaNoEntendida
 from app.agent.service import ErrorConsulta, ejecutar_editado, responder
 from app.agent.sql_generator import Anterior, PreguntaSinRespuesta
 from app.api.errors import http_error
+from app.api.rules import ReglasDep, RuleBook, a_libro
 from app.api.status import BaseDep, sin_conexion
 from app.config import get_settings
 from app.db.descripciones import DescripcionesInvalidas
 from app.db.engine import get_app_engine
 from app.db.executor import Resultado
+from app.db.reglas import ReglaNueva
 from app.security.audit import Auditor, ErrorAuditoria, crear_auditor
 from app.security.validator import SQLNoPermitido
 
@@ -54,6 +57,22 @@ class QueryResponse(BaseModel):
     duration_ms: int
 
 
+class RuleDraft(BaseModel):
+    type: str
+    value: float
+    group: str | None
+    code: str | None
+    patterns: list[str]
+
+
+class RuleProposal(BaseModel):
+    """Regla dictada en el chat. No se guarda hasta que el usuario la confirma en POST /rules."""
+
+    rule: RuleDraft
+    # Lo que ya hay, para saber si el grupo existe o si reemplaza a otra regla
+    book: RuleBook
+
+
 class PlanStep(BaseModel):
     depth: int
     operation: str
@@ -91,7 +110,7 @@ def traducir_errores(accion: Callable[[], T]) -> T:
         raise http_error(429, str(error)) from error
     except ErrorIA as error:
         raise http_error(502, str(error)) from error
-    except (PreguntaSinRespuesta, SQLNoPermitido) as error:
+    except (PreguntaSinRespuesta, ReglaNoEntendida, SQLNoPermitido) as error:
         raise http_error(422, str(error)) from error
     except ErrorConsulta as error:
         raise http_error(422, str(error), error.sql) from error
@@ -104,9 +123,16 @@ def traducir_errores(accion: Callable[[], T]) -> T:
 
 
 @router.post("/ask")
-def ask(body: AskRequest, base: BaseDep, auditar: AuditorDep) -> QueryResponse:
+def ask(
+    body: AskRequest, base: BaseDep, auditar: AuditorDep, reglas: ReglasDep
+) -> QueryResponse | RuleProposal:
     anterior = Anterior(body.previous.question, body.previous.sql) if body.previous else None
-    respuesta = traducir_errores(lambda: responder(body.question, base, auditar, anterior))
+    respuesta = traducir_errores(lambda: responder(body.question, base, auditar, anterior, reglas))
+    if isinstance(respuesta, ReglaNueva):
+        return RuleProposal(
+            rule=RuleDraft(type=respuesta.tipo, value=respuesta.valor, group=respuesta.grupo,
+                           code=respuesta.codigo, patterns=respuesta.patrones),
+            book=a_libro(reglas))
     return a_respuesta(respuesta.sql, respuesta.resultado)
 
 

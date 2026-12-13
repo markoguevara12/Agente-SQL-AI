@@ -5,10 +5,11 @@ import { askQuestion, executeSql, QueryError } from "@/lib/client";
 import { downloadCsv } from "@/lib/csv";
 import { questionHandoff } from "@/lib/handoff";
 import { addToHistory, clearHistory, useHistory } from "@/lib/history";
-import type { Database, QueryResult } from "@/lib/types";
+import type { Database, QueryResult, RuleProposal } from "@/lib/types";
 import { PlanPanel } from "./plan-panel";
 import { ResultChart } from "./result-chart";
 import { ResultTable } from "./result-table";
+import { RuleProposalView } from "./rule-proposal";
 import { SqlEditor } from "./sql-editor";
 
 const EXAMPLES = [
@@ -26,6 +27,8 @@ type Turn = {
   busy: boolean;
   sql: string | null;
   result: QueryResult | null;
+  /** Si en lugar de preguntar se dictó una regla de negocio. */
+  proposal: RuleProposal | null;
   error: string | null;
 };
 
@@ -57,6 +60,8 @@ function TurnView({
         {turn.error && <p className="text-danger">{turn.error}</p>}
         {result && !turn.busy && <p className="text-sm text-muted">{describeResult(result)}</p>}
       </div>
+
+      {turn.proposal && <RuleProposalView proposal={turn.proposal} />}
 
       {result && result.rows.length > 0 && (
         <div className={turn.busy ? "opacity-50" : ""}>
@@ -110,7 +115,7 @@ export function Chat({ database }: { database: Database | null }) {
 
   function addTurn(text: string, sql: string | null) {
     const id = nextId.current++;
-    const turn = { id, question: text, busy: true, sql, result: null, error: null };
+    const turn = { id, question: text, busy: true, sql, result: null, proposal: null, error: null };
     setTurns((all) => [...all, turn]);
     return id;
   }
@@ -119,10 +124,14 @@ export function Chat({ database }: { database: Database | null }) {
     id: number,
     text: string,
     sql: string | null,
-    request: () => Promise<QueryResult>,
+    request: () => Promise<QueryResult | RuleProposal>,
   ) {
     try {
       const result = await request();
+      if ("rule" in result) {
+        update(id, { busy: false, proposal: result });
+        return;
+      }
       update(id, { busy: false, result, sql: result.sql, error: null });
       addToHistory(databaseName, text, result.sql);
     } catch (error) {
@@ -216,6 +225,10 @@ export function Chat({ database }: { database: Database | null }) {
                   </li>
                 ))}
               </ul>
+              <p className="mt-4 text-sm text-muted">
+                También podés enseñarle tus criterios: «para bebidas, avisame cuando queden menos de
+                20».
+              </p>
             </section>
           )}
           {turns.map((turn, index) => (

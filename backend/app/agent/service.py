@@ -10,10 +10,12 @@ from dataclasses import dataclass
 from sqlalchemy.exc import DBAPIError
 
 from app.agent.llm import ErrorIA
+from app.agent.rules import ReglaNoEntendida
 from app.agent.sql_generator import Anterior, PreguntaSinRespuesta, generar_sql
 from app.db.bases import Base
 from app.db.executor import Resultado, ejecutar_consulta
 from app.db.motores import clasificar
+from app.db.reglas import ReglaNueva, Reglas
 from app.db.schema import describir_esquema, leer_esquema
 from app.security.audit import Auditor, Registro
 from app.security.validator import SQLNoPermitido, validar_consulta
@@ -41,18 +43,26 @@ class Respuesta:
 
 
 def responder(
-    pregunta: str, base: Base, auditar: Auditor, anterior: Anterior | None = None
-) -> Respuesta:
-    """Genera el SQL con la IA y lo ejecuta. Si falla por sintaxis, la IA lo corrige una vez."""
+    pregunta: str, base: Base, auditar: Auditor, anterior: Anterior | None = None,
+    reglas: Reglas = Reglas(),
+) -> Respuesta | ReglaNueva:
+    """Genera el SQL con la IA y lo ejecuta. Si falla por sintaxis, la IA lo corrige una vez.
+
+    Si el usuario dictó una regla de negocio, la devuelve sin guardarla: falta que la confirme.
+    """
     esquema = describir_esquema(leer_esquema(base))
     intento_fallido = None
     while True:
         try:
-            generado = generar_sql(pregunta, esquema, base.motor, anterior, intento_fallido)
-        except (PreguntaSinRespuesta, ErrorIA) as error:
+            generado = generar_sql(pregunta, esquema, base.motor, anterior, intento_fallido,
+                                   reglas)
+        except (PreguntaSinRespuesta, ReglaNoEntendida, ErrorIA) as error:
             estado = "error" if isinstance(error, ErrorIA) else "rechazada"
             auditar(Registro(pregunta, estado, error=str(error)))
             raise
+        if isinstance(generado, ReglaNueva):
+            auditar(Registro(pregunta, "propuesta"))
+            return generado
         try:
             return _validar_y_ejecutar(pregunta, generado, base, auditar)
         except ErrorConsulta as error:
