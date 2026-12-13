@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     postgres_db: str
     postgres_readonly_user: str
     postgres_readonly_password: SecretStr
+    postgres_audit_user: str
+    postgres_audit_password: SecretStr
 
     llm_provider: str
     llm_model: str

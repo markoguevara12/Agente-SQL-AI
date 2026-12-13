@@ -6,11 +6,22 @@ from sqlalchemy.exc import DBAPIError
 
 from app.agent import sql_generator
 from app.agent.llm import LimiteIA
+from app.api.ask import get_auditor
 from app.db.executor import ejecutar_consulta
 from app.db.schema import describir_esquema, leer_esquema
 from app.main import app
+from app.security.audit import ErrorAuditoria
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def registros():
+    """Reemplaza la auditoría por una lista, para no ensuciar la tabla real."""
+    guardados = []
+    app.dependency_overrides[get_auditor] = lambda: guardados.append
+    yield guardados
+    app.dependency_overrides.clear()
 
 
 @pytest.fixture
@@ -100,6 +111,45 @@ def test_sin_respuesta_y_limite(modelo):
     respuesta = preguntar()
     assert respuesta.status_code == 429
     assert respuesta.json()["detail"]["message"] == "Esperá un minuto."
+
+
+def test_audita_la_consulta_ejecutada(modelo, registros):
+    modelo("SELECT nombre FROM provincias")
+    preguntar("¿Qué provincias hay?")
+    [registro] = registros
+    assert registro.pregunta == "¿Qué provincias hay?"
+    assert registro.estado == "ejecutada"
+    assert registro.modo == "consulta"
+    assert "provincias" in registro.sql
+    assert registro.filas == 7
+    assert registro.duracion_ms >= 0
+
+
+def test_audita_rechazos_con_el_sql_original(modelo, registros):
+    modelo("DELETE FROM pagos", "SIN_RESPUESTA: No hay datos.", LimiteIA("Esperá."))
+    for _ in range(3):
+        preguntar()
+    assert [(r.estado, r.sql) for r in registros] == [
+        ("rechazada", "DELETE FROM pagos"), ("rechazada", None), ("error", None)]
+    assert all(r.error for r in registros)
+
+
+def test_audita_cada_intento(modelo, registros):
+    modelo("SELECT nombrre FROM provincias", "SELECT nombre FROM provincias")
+    preguntar()
+    assert [r.estado for r in registros] == ["error", "ejecutada"]
+    assert registros[0].error.startswith("42703")
+
+
+def test_sin_auditoria_no_entrega_el_resultado(modelo):
+    def falla(_):
+        raise ErrorAuditoria("No se pudo registrar.")
+
+    app.dependency_overrides[get_auditor] = lambda: falla
+    modelo("SELECT nombre FROM provincias")
+    respuesta = preguntar()
+    assert respuesta.status_code == 503
+    assert "Guanacaste" not in respuesta.text
 
 
 @pytest.mark.parametrize("texto", ["", "   ", "x" * 501])

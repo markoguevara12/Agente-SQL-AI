@@ -75,6 +75,8 @@ Completá esta sección a medida que se creen los scripts:
 - Levantar bases: `docker compose up -d --wait`
 - Cargar datos (cerca de 1 minuto): `cd backend && uv run python ../database/seed/generate.py` (con `--reset` borra y vuelve a cargar)
 - Los scripts de `database/schema/` solo corren con el volumen vacío. Para aplicar cambios del esquema: `docker compose down -v` (borra la base) y volver a levantar y cargar
+- Aplicar la auditoría a una base creada antes de la etapa 3 (una sola vez): `docker compose exec postgres bash /docker-entrypoint-initdb.d/03_auditoria.sh`
+- Ver la auditoría: `docker compose exec postgres sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB -c "SELECT * FROM auditoria.ejecuciones ORDER BY id DESC LIMIT 20"'`
 - Backend: `cd backend && uv run fastapi dev app/main.py`
 - Pruebas: `cd backend && uv run pytest`
 - Frontend: `cd frontend && npm run dev`
