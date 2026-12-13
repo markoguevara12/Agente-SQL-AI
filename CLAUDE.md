@@ -80,3 +80,4 @@ Completá esta sección a medida que se creen los scripts:
 - Backend: `cd backend && uv run fastapi dev app/main.py`
 - Pruebas: `cd backend && uv run pytest`
 - Frontend: `cd frontend && npm run dev`
+- Pruebas del frontend: `cd frontend && npm test` (y `npm run lint`)

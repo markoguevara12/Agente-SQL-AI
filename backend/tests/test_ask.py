@@ -69,6 +69,15 @@ def test_al_modelo_no_le_llegan_datos(modelo):
     assert "Guanacaste" not in prompt
 
 
+def test_la_pregunta_anterior_da_contexto(modelo):
+    recibidos = modelo("SELECT 1")
+    anterior = {"question": "¿Ventas en Limón?", "sql": "SELECT 2"}
+    respuesta = client.post("/ask", json={"question": "¿Y en Heredia?", "previous": anterior})
+    assert respuesta.status_code == 200
+    assert [(m["role"], m["content"]) for m in recibidos[0][1:]] == [
+        ("user", "¿Ventas en Limón?"), ("assistant", "SELECT 2"), ("user", "¿Y en Heredia?")]
+
+
 def test_like_con_porcentaje_y_dos_puntos(modelo):
     modelo("SELECT nombre, '10:30' AS hora FROM provincias WHERE nombre LIKE 'San%'")
     assert preguntar().json()["rows"] == [["San José", "10:30"]]
