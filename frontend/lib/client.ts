@@ -1,34 +1,40 @@
-import type { Explanation, QueryResult } from "./types";
+import type { Execution, Explanation, PlanAnalysis, Proposal, QueryResult } from "./types";
 
 export class QueryError extends Error {
   readonly sql: string | null;
+  readonly status: number | null;
 
-  constructor(message: string, sql: string | null = null) {
+  constructor(message: string, sql: string | null = null, status: number | null = null) {
     super(message);
     this.sql = sql;
+    this.status = status;
   }
 }
 
-async function post<T>(path: string, body: unknown): Promise<T> {
+async function post<T>(path: string, body: unknown, adminKey?: string): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(adminKey && { "X-Admin-Key": adminKey }),
+      },
       body: JSON.stringify(body),
     });
   } catch {
     throw new QueryError("No hay conexión con el servidor.");
   }
+  if (response.status === 204) return undefined as T;
   const data = await response.json().catch(() => null);
   if (response.ok && data) return data;
 
   const detail = data?.detail;
-  if (typeof detail === "string") throw new QueryError(detail);
+  if (typeof detail === "string") throw new QueryError(detail, null, response.status);
   if (typeof detail?.message === "string") {
-    throw new QueryError(detail.message, detail.sql ?? null);
+    throw new QueryError(detail.message, detail.sql ?? null, response.status);
   }
-  throw new QueryError("No se pudo completar la consulta.");
+  throw new QueryError("No se pudo completar el pedido.", null, response.status);
 }
 
 export function askQuestion(
@@ -44,4 +50,28 @@ export function executeSql(sql: string, question: string) {
 
 export function explainTable(name: string) {
   return post<Explanation>(`/api/tables/${encodeURIComponent(name)}/explain`, {});
+}
+
+export function analyzePlan(sql: string, question: string) {
+  return post<PlanAnalysis>("/api/plan", { sql, question });
+}
+
+export function checkAdminKey(key: string) {
+  return post<{ enabled: boolean }>("/api/admin/session", {}, key);
+}
+
+export function createProposal(key: string, request: string, sql: string | null) {
+  return post<Proposal>("/api/admin/proposals", { request, sql }, key);
+}
+
+export function approveProposal(
+  key: string,
+  id: string,
+  approval: { approved_by: string; confirmation: string },
+) {
+  return post<Execution>(`/api/admin/proposals/${id}/approve`, approval, key);
+}
+
+export function rejectProposal(key: string, id: string) {
+  return post<void>(`/api/admin/proposals/${id}/reject`, {}, key);
 }

@@ -55,6 +55,7 @@ docker-compose.yml
 6. Cada ejecución se guarda en la tabla de auditoría: pregunta, SQL, modo, aprobado por, duración, filas y error.
 7. Al modelo solo se le envía el esquema, las descripciones y la pregunta. Nunca datos de las tablas, salvo que el usuario lo pida explícitamente para una explicación.
 8. El contenido de la base se trata como datos, nunca como instrucciones.
+   Las reglas de negocio se guardan solo en la base propia de la app; nunca se escribe en una base conectada.
 9. Credenciales y API keys solo en `.env` (que está en `.gitignore`). Mantené `.env.example` actualizado sin valores reales.
 
 ## Cómo trabajar
@@ -76,6 +77,8 @@ Completá esta sección a medida que se creen los scripts:
 - Cargar datos (cerca de 1 minuto): `cd backend && uv run python ../database/seed/generate.py` (con `--reset` borra y vuelve a cargar)
 - Los scripts de `database/schema/` solo corren con el volumen vacío. Para aplicar cambios del esquema: `docker compose down -v` (borra la base) y volver a levantar y cargar
 - Aplicar la auditoría a una base creada antes de la etapa 3 (una sola vez): `docker compose exec postgres bash /docker-entrypoint-initdb.d/03_auditoria.sh`
+- Aplicar el usuario administrador a una base creada antes de la etapa 6 (una sola vez): `docker compose exec postgres bash /docker-entrypoint-initdb.d/04_administrador.sh`
+- Activar el modo administrador: `ADMIN_ENABLED=true` en `.env` y reiniciar el backend. La clave para entrar es `ADMIN_KEY`
 - Ver la auditoría: `docker compose exec postgres sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB -c "SELECT * FROM auditoria.ejecuciones ORDER BY id DESC LIMIT 20"'`
 - Backend: `cd backend && uv run fastapi dev app/main.py`
 - Pruebas: `cd backend && uv run pytest`

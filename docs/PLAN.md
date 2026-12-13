@@ -86,6 +86,17 @@ Al conectarse a una base, el agente arma un diagrama de tablas y relaciones para
 - Relaciones sugeridas: si la base no tiene llaves foráneas declaradas, el agente las deduce por nombres de columnas y las muestra con línea punteada.
 - Bases grandes: por defecto se muestra la tabla elegida y sus vecinas directas; el diagrama completo queda como opción.
 
+## Reglas de negocio (opcional)
+
+Datos que la base no dice y que el usuario le enseña al agente, por cada base conectada. Ejemplo: "para deck, próximo a agotarse es menos de 20 unidades".
+
+- Se guardan en la base propia de la app, nunca en la base conectada (que es de solo lectura).
+- Grupos definidos por el usuario: un nombre (por ejemplo "Deck") con una lista de códigos de producto o un patrón (por ejemplo, todos los códigos que empiezan con un prefijo), para que los productos nuevos entren solos.
+- Cada regla tiene: base conectada, a qué aplica (grupo o código específico), tipo (por ejemplo, stock mínimo, cliente inactivo, venta grande) y valor. La regla de un código tiene prioridad sobre la de su grupo.
+- El agente carga las reglas de la base antes de generar el SQL y las incluye en el prompt junto con el esquema.
+- Se crean desde el chat ("para deck, avisame cuando queden menos de 20"): el agente muestra cómo la va a guardar y el usuario confirma. También hay una pantalla para ver, editar y borrar reglas.
+- Son totalmente opcionales: sin reglas, el agente usa el mínimo de la base si existe, o calcula los días de inventario con las ventas.
+
 ## Base de datos de prueba: Distribuidora Pura Vida
 
 Base diseñada y generada desde cero con un script. Empresa ficticia que vende productos a comercios en las siete provincias de Costa Rica. Unos dos años de datos con patrones realistas (temporadas altas, clientes frecuentes, productos estrella, inventario que se agota) y unas 500 000 filas en ventas para que las consultas lentas y las sugerencias de índices tengan sentido.
@@ -129,8 +140,8 @@ Cada etapa termina con algo que funciona. Total estimado: unas tres o cuatro sem
    Entregable: un usuario nuevo entiende la base sin escribir SQL.
 6. **Modo administrador (2 días):** panel de aprobación con explicación e impacto, y análisis de planes de ejecución.
    Entregable: proponer, aprobar y ejecutar con registro.
-7. **Multi-base (3–4 días):** perfiles de conexión, Oracle Database Free, MySQL y SQL Server en Docker, dialectos y archivo de descripciones.
-   Entregable: la misma pregunta funciona en PostgreSQL, Oracle, MySQL y SQL Server.
+7. **Multi-base y reglas de negocio (4–5 días):** perfiles de conexión, Oracle Database Free, MySQL y SQL Server en Docker, dialectos, archivo de descripciones y reglas de negocio opcionales por base (grupos de códigos, stock mínimo y otras).
+   Entregable: la misma pregunta funciona en PostgreSQL, Oracle, MySQL y SQL Server, y una regla creada desde el chat cambia la respuesta de "¿qué está por agotarse?".
 8. **Servidor MCP (1–2 días):** herramientas del agente expuestas por MCP y prueba desde Claude.
    Entregable: Claude consulta la base a través del agente.
 9. **Despliegue y portafolio (2–3 días):** frontend en Vercel; backend y PostgreSQL con Docker en una máquina de Oracle Cloud Always Free con HTTPS; despliegue automático con GitHub Actions; README con capturas, video corto mostrando los cuatro motores y sección tipo Storybook en el portafolio 3D.

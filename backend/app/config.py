@@ -3,7 +3,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from dotenv import dotenv_values
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -29,6 +29,22 @@ class Settings(BaseSettings):
 
     query_timeout_seconds: int = Field(default=15, ge=1, le=300)
     query_max_rows: int = Field(default=500, ge=1, le=10_000)
+
+    # Modo administrador. Apagado salvo que se active en .env.
+    admin_enabled: bool = False
+    admin_key: SecretStr | None = None
+    postgres_admin_user: str | None = None
+    postgres_admin_password: SecretStr | None = None
+    admin_timeout_seconds: int = Field(default=60, ge=1, le=3600)
+
+    @model_validator(mode="after")
+    def _administrador_completo(self):
+        if self.admin_enabled:
+            if not self.admin_key or len(self.admin_key.get_secret_value()) < 16:
+                raise ValueError("ADMIN_ENABLED=true exige una ADMIN_KEY de 16 caracteres o más")
+            if not self.postgres_admin_user or not self.postgres_admin_password:
+                raise ValueError("ADMIN_ENABLED=true exige POSTGRES_ADMIN_USER y su contraseña")
+        return self
 
     def llm_api_key(self) -> str | None:
         """Busca <PROVEEDOR>_API_KEY. Ollama no usa clave."""

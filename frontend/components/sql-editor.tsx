@@ -7,11 +7,15 @@ export function SqlEditor({
   busy,
   defaultOpen,
   onRun,
+  title = "Ver y editar el SQL",
+  action = "Ejecutar SQL",
 }: {
   sql: string;
   busy: boolean;
   defaultOpen: boolean;
   onRun: (sql: string) => void;
+  title?: string;
+  action?: string;
 }) {
   const [draft, setDraft] = useState(sql);
   const [open, setOpen] = useState(defaultOpen);
@@ -23,7 +27,7 @@ export function SqlEditor({
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className="cursor-pointer text-sm font-medium">Ver y editar el SQL</summary>
+      <summary className="cursor-pointer text-sm font-medium">{title}</summary>
       <textarea
         aria-label="SQL de la consulta"
         value={draft}
@@ -43,7 +47,7 @@ export function SqlEditor({
           onClick={() => onRun(draft)}
           className="button-primary"
         >
-          Ejecutar SQL
+          {action}
         </button>
         {draft !== sql && (
           <button type="button" onClick={() => setDraft(sql)} className="button-quiet">

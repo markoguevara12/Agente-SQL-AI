@@ -14,10 +14,14 @@ export async function forwardPost(path: string, request: Request) {
   try {
     const response = await fetch(`${API_URL}${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Admin-Key": request.headers.get("X-Admin-Key") ?? "",
+      },
       body: await request.text(),
       signal: AbortSignal.timeout(240_000),
     });
+    if (response.status === 204) return new Response(null, { status: 204 });
     return new Response(await response.text(), {
       status: response.status,
       headers: { "Content-Type": "application/json" },

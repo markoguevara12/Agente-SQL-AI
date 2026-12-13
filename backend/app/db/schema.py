@@ -32,7 +32,7 @@ class Tabla:
 
 @lru_cache
 def leer_esquema(engine: Engine) -> tuple[Tabla, ...]:
-    """Se lee una vez por conexión: si cambia el esquema hay que reiniciar la API."""
+    """Se lee una vez por conexión. El modo administrador borra esta caché al ejecutar."""
     inspector = inspect(engine)
     return tuple(
         Tabla(
@@ -72,3 +72,18 @@ def describir_esquema(tablas: tuple[Tabla, ...]) -> str:
         lineas.extend(f"  CHECK ({r})" for r in tabla.restricciones)
         bloques.append("\n".join(lineas))
     return "\n\n".join(bloques)
+
+
+def describir_indices(engine: Engine, tablas: list[str]) -> str:
+    """Se lee siempre de nuevo: el modo administrador puede crear o borrar índices."""
+    inspector = inspect(engine)
+    lineas = []
+    for tabla in tablas:
+        llave = inspector.get_pk_constraint(tabla)["constrained_columns"]
+        if llave:
+            lineas.append(f"{tabla}: llave primaria ({', '.join(llave)})")
+        lineas.extend(
+            f"{tabla}: {i['name']} ({', '.join(c or 'expresión' for c in i['column_names'])})"
+            + (" único" if i["unique"] else "")
+            for i in inspector.get_indexes(tabla))
+    return "\n".join(lineas)

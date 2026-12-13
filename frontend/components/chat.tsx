@@ -3,9 +3,10 @@
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { askQuestion, executeSql, QueryError } from "@/lib/client";
 import { downloadCsv } from "@/lib/csv";
+import { questionHandoff } from "@/lib/handoff";
 import { addToHistory, clearHistory, useHistory } from "@/lib/history";
-import { receivePendingQuestion } from "@/lib/pending-question";
 import type { QueryResult } from "@/lib/types";
+import { PlanPanel } from "./plan-panel";
 import { ResultChart } from "./result-chart";
 import { ResultTable } from "./result-table";
 import { SqlEditor } from "./sql-editor";
@@ -75,6 +76,9 @@ function TurnView({ turn, onRun }: { turn: Turn; onRun: (sql: string) => void })
           onRun={onRun}
         />
       )}
+      {turn.sql && result && !turn.busy && (
+        <PlanPanel key={`plan ${turn.sql}`} sql={turn.sql} question={turn.question} />
+      )}
     </article>
   );
 }
@@ -137,7 +141,7 @@ export function Chat() {
     if (busy) setQuestion(pending);
     else ask(pending);
   });
-  useEffect(() => receivePendingQuestion((pending) => onPendingQuestion(pending)), []);
+  useEffect(() => questionHandoff.receive((pending) => onPendingQuestion(pending)), []);
 
   function rerunFromHistory(text: string, sql: string) {
     if (busy) return;

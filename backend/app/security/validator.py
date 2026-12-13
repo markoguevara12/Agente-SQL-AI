@@ -50,7 +50,7 @@ ANONIMAS_PERMITIDAS = {
 LARGO_MAXIMO_RELLENO = 200
 
 
-def _validar_funcion(nodo: exp.Func) -> None:
+def validar_funcion(nodo: exp.Func) -> None:
     anonima = isinstance(nodo, (exp.Anonymous, exp.AnonymousAggFunc))
     nombre = (nodo.name if anonima else nodo.sql_name()).lower()
     if (
@@ -66,9 +66,9 @@ def _validar_funcion(nodo: exp.Func) -> None:
             raise SQLNoPermitido("El relleno de texto pedido es demasiado largo.")
 
 
-def _validar_tabla(nodo: exp.Table, permitidas: set[str]) -> None:
+def validar_tabla(nodo: exp.Table, permitidas: set[str]) -> None:
     if isinstance(nodo.this, exp.Func):
-        return  # función usada como tabla: la revisa _validar_funcion
+        return  # función usada como tabla: la revisa validar_funcion
     nombre = nodo.name.lower()
     # Todo el catálogo de PostgreSQL empieza con pg_. Se rechaza aunque una CTE use
     # ese nombre, porque dentro de la propia CTE apuntaría a la tabla real.
@@ -104,8 +104,8 @@ def validar_consulta(sql: str, tablas: Collection[str], dialecto: str = "postgre
         if isinstance(nodo, NODOS_PROHIBIDOS) and not isinstance(nodo, exp.Query):
             raise SQLNoPermitido("La consulta incluye una operación que no es de lectura.")
         if isinstance(nodo, exp.Func):
-            _validar_funcion(nodo)
+            validar_funcion(nodo)
         elif isinstance(nodo, exp.Table):
-            _validar_tabla(nodo, permitidas)
+            validar_tabla(nodo, permitidas)
 
     return arbol.sql(dialect=dialecto, comments=False, pretty=True)

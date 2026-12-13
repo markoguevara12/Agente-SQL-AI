@@ -8,11 +8,18 @@ const LINKS = [
   { href: "/explorar", label: "Explorar la base" },
 ];
 
-export function NavLinks() {
+const ADMIN_PATH = "/administrar";
+
+/** El panel trabaja con otro usuario de la base, que sí puede modificarla. */
+export function AccessMode() {
+  return usePathname() === ADMIN_PATH ? "con permisos de cambio" : "solo lectura";
+}
+
+export function NavLinks({ admin }: { admin: boolean }) {
   const pathname = usePathname();
   return (
     <nav className="flex gap-4 text-sm">
-      {LINKS.map(({ href, label }) => (
+      {[...LINKS, ...(admin ? [{ href: ADMIN_PATH, label: "Administrar" }] : [])].map(({ href, label }) => (
         <Link
           key={href}
           href={href}

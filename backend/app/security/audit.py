@@ -12,8 +12,9 @@ logger = logging.getLogger(__name__)
 
 INSERTAR = text("""
     INSERT INTO auditoria.ejecuciones
-        (pregunta, sql, modo, estado, aprobado_por, duracion_ms, filas, error)
-    VALUES (:pregunta, :sql, :modo, :estado, :aprobado_por, :duracion_ms, :filas, :error)
+        (pregunta, sql, modo, estado, aprobado_por, duracion_ms, filas, error, propuesta_id)
+    VALUES (:pregunta, :sql, :modo, :estado, :aprobado_por, :duracion_ms, :filas, :error,
+            CAST(:propuesta_id AS uuid))
 """)
 
 
@@ -24,13 +25,15 @@ class ErrorAuditoria(Exception):
 @dataclass(frozen=True)
 class Registro:
     pregunta: str
-    estado: Literal["ejecutada", "rechazada", "error"]
+    estado: Literal["propuesta", "aprobada", "ejecutada", "rechazada", "error"]
     sql: str | None = None
     modo: Literal["consulta", "administrador"] = "consulta"
     aprobado_por: str | None = None
     duracion_ms: int | None = None
     filas: int | None = None
     error: str | None = None
+    # Une los pasos de una misma propuesta del modo administrador
+    propuesta_id: str | None = None
 
 
 Auditor = Callable[[Registro], None]

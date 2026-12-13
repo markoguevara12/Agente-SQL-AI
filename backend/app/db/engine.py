@@ -31,3 +31,10 @@ def get_audit_engine() -> Engine:
     """Conexión de la auditoría: su usuario solo puede insertar registros."""
     settings = get_settings()
     return _crear_engine(settings.postgres_audit_user, settings.postgres_audit_password)
+
+
+@lru_cache
+def get_admin_engine() -> Engine:
+    """Conexión del modo administrador: dueña de las tablas, sin ser superusuario."""
+    settings = get_settings()
+    return _crear_engine(settings.postgres_admin_user, settings.postgres_admin_password)

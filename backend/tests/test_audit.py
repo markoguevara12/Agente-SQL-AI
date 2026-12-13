@@ -29,15 +29,18 @@ def sqlstate(conn, sentencia):
     Registro("¿Cuántas ventas?", "ejecutada", sql="SELECT 1", duracion_ms=5, filas=1),
     Registro("'); DROP TABLE auditoria.ejecuciones; --", "rechazada", error="motivo"),
     Registro("con carácter nulo \x00", "error"),
-    Registro("crear índice", "ejecutada", modo="administrador", aprobado_por="ana"),
+    Registro("crear índice", "ejecutada", modo="administrador", aprobado_por="ana",
+             propuesta_id="00000000-0000-0000-0000-000000000001"),
+    Registro("crear índice", "propuesta", modo="administrador"),
 ])
 def test_puede_insertar(conn, registro):
     insertar(conn, registro)
 
 
-def test_modo_administrador_exige_aprobacion(conn):
+@pytest.mark.parametrize("estado", ["aprobada", "ejecutada"])
+def test_modo_administrador_exige_aprobacion(conn, estado):
     with pytest.raises(DBAPIError) as error:
-        insertar(conn, Registro("crear índice", "ejecutada", modo="administrador"))
+        insertar(conn, Registro("crear índice", estado, modo="administrador"))
     assert error.value.orig.sqlstate == "23514"  # check_violation
 
 

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { explainTable, QueryError } from "@/lib/client";
 import { mostConnected, neighborhood, searchTables } from "@/lib/graph";
-import { setPendingQuestion } from "@/lib/pending-question";
+import { questionHandoff } from "@/lib/handoff";
 import type { DatabaseSchema } from "@/lib/types";
 import { SchemaDiagram } from "./schema-diagram";
 import { TableDetails, type ExplanationState } from "./table-details";
@@ -50,7 +50,7 @@ export function Explorer({ schema }: { schema: DatabaseSchema }) {
   }
 
   function ask(question: string) {
-    setPendingQuestion(question);
+    questionHandoff.send(question);
     router.push("/");
   }
 

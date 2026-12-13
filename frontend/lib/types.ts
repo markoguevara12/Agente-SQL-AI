@@ -26,3 +26,44 @@ export type Relation = {
 export type DatabaseSchema = { tables: TableSchema[]; relations: Relation[] };
 
 export type Explanation = { description: string; questions: string[] };
+
+export type Proposal = {
+  id: string;
+  request: string;
+  sql: string;
+  kind: "lectura" | "datos" | "estructura" | "mantenimiento";
+  tables: string[];
+  /** Tablas que cambian solas por sus llaves foráneas. */
+  cascades_to: string[];
+  explanation: string | null;
+  risk: string | null;
+  /** Texto que hay que escribir para aprobar, si es destructiva. */
+  confirmation: string | null;
+  affected_rows: number | null;
+  affected_exact: boolean;
+  table_rows: number | null;
+};
+
+export type Execution = {
+  affected_rows: number | null;
+  duration_ms: number;
+  result: QueryResult | null;
+};
+
+export type PlanStep = {
+  depth: number;
+  operation: string;
+  table: string | null;
+  index: string | null;
+  rows: number;
+  estimated_rows: number;
+  ms: number;
+};
+
+export type PlanAnalysis = {
+  explanation: string;
+  total_ms: number;
+  steps: PlanStep[];
+  index_sql: string | null;
+  can_propose: boolean;
+};
