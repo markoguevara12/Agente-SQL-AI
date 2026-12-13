@@ -1,0 +1,27 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+const LINKS = [
+  { href: "/", label: "Preguntar" },
+  { href: "/explorar", label: "Explorar la base" },
+];
+
+export function NavLinks() {
+  const pathname = usePathname();
+  return (
+    <nav className="flex gap-4 text-sm">
+      {LINKS.map(({ href, label }) => (
+        <Link
+          key={href}
+          href={href}
+          aria-current={pathname === href ? "page" : undefined}
+          className="text-muted hover:text-foreground aria-[current=page]:text-foreground aria-[current=page]:underline aria-[current=page]:underline-offset-4"
+        >
+          {label}
+        </Link>
+      ))}
+    </nav>
+  );
+}

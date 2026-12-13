@@ -1,13 +1,14 @@
 from collections.abc import Callable
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, StringConstraints
 from sqlalchemy.exc import OperationalError
 
 from app.agent.llm import ErrorIA, LimiteIA
 from app.agent.service import ErrorConsulta, Respuesta, ejecutar_editado, responder
 from app.agent.sql_generator import Anterior, PreguntaSinRespuesta
+from app.api.errors import http_error
 from app.api.status import ReadonlyEngine, sin_conexion
 from app.db.engine import get_audit_engine
 from app.security.audit import Auditor, ErrorAuditoria, crear_auditor
@@ -48,24 +49,20 @@ class QueryResponse(BaseModel):
     duration_ms: int
 
 
-def _error(status: int, mensaje: str, sql: str | None = None) -> HTTPException:
-    return HTTPException(status_code=status, detail={"message": mensaje, "sql": sql})
-
-
 def _responder_http(accion: Callable[[], Respuesta]) -> QueryResponse:
     """Ejecuta la acción y traduce sus errores a códigos HTTP."""
     try:
         respuesta = accion()
     except LimiteIA as error:
-        raise _error(429, str(error)) from error
+        raise http_error(429, str(error)) from error
     except ErrorIA as error:
-        raise _error(502, str(error)) from error
+        raise http_error(502, str(error)) from error
     except (PreguntaSinRespuesta, SQLNoPermitido) as error:
-        raise _error(422, str(error)) from error
+        raise http_error(422, str(error)) from error
     except ErrorConsulta as error:
-        raise _error(422, str(error), error.sql) from error
+        raise http_error(422, str(error), error.sql) from error
     except ErrorAuditoria as error:
-        raise _error(503, str(error)) from error
+        raise http_error(503, str(error)) from error
     except OperationalError as error:
         raise sin_conexion(error) from error
     resultado = respuesta.resultado

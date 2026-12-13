@@ -1,6 +1,15 @@
 // Solo para código de servidor: el navegador no conoce la dirección del backend.
 export const API_URL = process.env.API_URL ?? "http://127.0.0.1:8000";
 
+export async function readBackend<T>(path: string): Promise<T | null> {
+  try {
+    const response = await fetch(`${API_URL}${path}`, { signal: AbortSignal.timeout(10_000) });
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function forwardPost(path: string, request: Request) {
   try {
     const response = await fetch(`${API_URL}${path}`, {

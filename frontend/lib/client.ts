@@ -1,4 +1,4 @@
-import type { QueryResult } from "./types";
+import type { Explanation, QueryResult } from "./types";
 
 export class QueryError extends Error {
   readonly sql: string | null;
@@ -9,7 +9,7 @@ export class QueryError extends Error {
   }
 }
 
-async function post(path: string, body: unknown): Promise<QueryResult> {
+async function post<T>(path: string, body: unknown): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, {
@@ -35,9 +35,13 @@ export function askQuestion(
   question: string,
   previous: { question: string; sql: string } | null,
 ) {
-  return post("/api/ask", { question, previous });
+  return post<QueryResult>("/api/ask", { question, previous });
 }
 
 export function executeSql(sql: string, question: string) {
-  return post("/api/execute", { sql, question });
+  return post<QueryResult>("/api/execute", { sql, question });
+}
+
+export function explainTable(name: string) {
+  return post<Explanation>(`/api/tables/${encodeURIComponent(name)}/explain`, {});
 }

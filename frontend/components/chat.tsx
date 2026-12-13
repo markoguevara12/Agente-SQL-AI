@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { askQuestion, executeSql, QueryError } from "@/lib/client";
 import { downloadCsv } from "@/lib/csv";
 import { addToHistory, clearHistory, useHistory } from "@/lib/history";
+import { receivePendingQuestion } from "@/lib/pending-question";
 import type { QueryResult } from "@/lib/types";
 import { ResultChart } from "./result-chart";
 import { ResultTable } from "./result-table";
@@ -130,6 +131,13 @@ export function Chat() {
     setQuestion("");
     run(addTurn(text, null), text, null, () => askQuestion(text, previous));
   }
+
+  // Pregunta elegida en el explorador. Al volver, Next.js reutiliza el chat y repite el efecto.
+  const onPendingQuestion = useEffectEvent((pending: string) => {
+    if (busy) setQuestion(pending);
+    else ask(pending);
+  });
+  useEffect(() => receivePendingQuestion((pending) => onPendingQuestion(pending)), []);
 
   function rerunFromHistory(text: string, sql: string) {
     if (busy) return;

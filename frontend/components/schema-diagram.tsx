@@ -1,0 +1,212 @@
+"use client";
+
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import {
+  BaseEdge,
+  Controls,
+  getSmoothStepPath,
+  Handle,
+  MarkerType,
+  Position,
+  ReactFlow,
+  type Edge,
+  type EdgeProps,
+  type Node,
+  type NodeProps,
+} from "@xyflow/react";
+import "@xyflow/react/dist/style.css";
+import {
+  cardColumns,
+  HEADER_HEIGHT,
+  NODE_WIDTH,
+  relationId,
+  roundedPath,
+  ROW_HEIGHT,
+  toElkGraph,
+  type Point,
+} from "@/lib/graph";
+import type { Relation, TableSchema } from "@/lib/types";
+
+type TableNode = Node<
+  { table: TableSchema; columns: TableSchema["columns"]; hidden: number; foreign: string[] },
+  "table"
+>;
+
+type RelationEdge = Edge<{ route: Point[] }, "relation">;
+
+const SelectedTable = createContext("");
+
+function TableCard({ data }: NodeProps<TableNode>) {
+  const selected = useContext(SelectedTable) === data.table.name;
+  return (
+    <div
+      style={{ width: NODE_WIDTH }}
+      className={`rounded bg-surface text-sm outline ${selected ? "outline-2 outline-(--series-1)" : "outline-axis"}`}
+    >
+      <p
+        style={{ height: HEADER_HEIGHT }}
+        className="flex items-center rounded-t border-b border-axis bg-line px-3 font-mono font-semibold"
+      >
+        {data.table.name}
+      </p>
+      {data.columns.map((column) => (
+        <div
+          key={column.name}
+          style={{ height: ROW_HEIGHT }}
+          className="relative flex items-center gap-2 px-3"
+        >
+          <Handle type="target" id={column.name} position={Position.Left} isConnectable={false} />
+          <span className="min-w-0 flex-1 truncate font-mono text-xs">{column.name}</span>
+          <span className="text-xs text-muted">
+            {[column.primary_key && "PK", data.foreign.includes(column.name) && "FK"]
+              .filter(Boolean)
+              .join(" ")}
+          </span>
+          <Handle type="source" id={column.name} position={Position.Right} isConnectable={false} />
+        </div>
+      ))}
+      {data.hidden > 0 && (
+        <p style={{ height: ROW_HEIGHT }} className="px-3 text-xs text-muted">
+          y {data.hidden} más
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Sigue la ruta de ELK, que esquiva las tablas, hasta que alguien arrastra una. */
+function RelationLine({ data, style, markerEnd, ...edge }: EdgeProps<RelationEdge>) {
+  const route = data?.route ?? [];
+  const near = (point: Point | undefined, x: number, y: number) =>
+    point !== undefined && Math.abs(point.x - x) < 8 && Math.abs(point.y - y) < 8;
+  const inPlace =
+    near(route[0], edge.sourceX, edge.sourceY) && near(route.at(-1), edge.targetX, edge.targetY);
+  const path = inPlace ? roundedPath(route) : getSmoothStepPath(edge)[0];
+  return <BaseEdge path={path} style={style} markerEnd={markerEnd} interactionWidth={0} />;
+}
+
+const nodeTypes = { table: TableCard };
+const edgeTypes = { relation: RelationLine };
+
+type Layout = { nodes: TableNode[]; routes: Map<string, Point[]> };
+
+async function layoutTables(
+  tables: TableSchema[],
+  relations: Relation[],
+  drawn: Relation[],
+): Promise<Layout> {
+  // ELK pesa más de 1 MB: se descarga solo al abrir el explorador
+  const { default: ELK } = await import("elkjs/lib/elk.bundled.js");
+  const layout = await new ELK().layout(toElkGraph(tables, relations, drawn));
+  const positions = new Map(layout.children?.map((node) => [node.id, node]));
+  const routes = new Map(
+    layout.edges?.map((edge) => {
+      const section = edge.sections?.[0];
+      return [
+        edge.id,
+        section ? [section.startPoint, ...(section.bendPoints ?? []), section.endPoint] : [],
+      ];
+    }),
+  );
+  const nodes = tables.map((table): TableNode => ({
+    id: table.name,
+    type: "table",
+    position: { x: positions.get(table.name)?.x ?? 0, y: positions.get(table.name)?.y ?? 0 },
+    data: {
+      table,
+      ...cardColumns(table, relations),
+      foreign: relations.filter((r) => r.table === table.name).flatMap((r) => r.columns),
+    },
+  }));
+  return { nodes, routes };
+}
+
+export function SchemaDiagram({
+  tables,
+  relations,
+  drawn,
+  selected,
+  onSelect,
+}: {
+  tables: TableSchema[];
+  /** Todas las relaciones: marcan qué columnas son llaves. */
+  relations: Relation[];
+  /** Las que se dibujan, entre las tablas visibles. */
+  drawn: Relation[];
+  selected: string;
+  onSelect: (table: string) => void;
+}) {
+  const layoutKey = [...tables.map((table) => table.name), ...drawn.map(relationId)].join(",");
+  const [layout, setLayout] = useState<(Layout & { key: string }) | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    layoutTables(tables, relations, drawn).then(
+      (result) => {
+        if (!current) return;
+        setLayout({ key: layoutKey, ...result });
+        setFailed(false);
+      },
+      (error) => {
+        console.error("No se pudo acomodar el diagrama:", error);
+        if (current) setFailed(true);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [layoutKey, tables, relations, drawn]);
+
+  const edges = useMemo<RelationEdge[]>(() => {
+    const routes = layout?.routes;
+    return drawn
+      // Mientras se recalcula, el diagrama anterior no conoce las relaciones nuevas
+      .filter((r) => routes?.has(relationId(r)))
+      .map((r) => {
+        const active = r.table === selected || r.target_table === selected;
+        const color = active ? "var(--series-1)" : "var(--edge)";
+        return {
+          id: relationId(r),
+          source: r.table,
+          sourceHandle: r.columns[0],
+          target: r.target_table,
+          targetHandle: r.target_columns[0],
+          type: "relation",
+          data: { route: routes?.get(relationId(r)) ?? [] },
+          style: {
+            stroke: color,
+            strokeWidth: active ? 2 : 1,
+            strokeDasharray: r.inferred ? "6 4" : undefined,
+          },
+          markerEnd: { type: MarkerType.ArrowClosed, color },
+          zIndex: active ? 1 : 0,
+        };
+      });
+  }, [layout, drawn, selected]);
+
+  if (failed) return <p className="p-4 text-danger">No se pudo dibujar el diagrama.</p>;
+  if (!layout) return <p className="p-4 text-muted">Acomodando las tablas…</p>;
+  return (
+    <SelectedTable value={selected}>
+      <ReactFlow
+        key={layout.key} // otro conjunto de tablas: posiciones y encuadre nuevos
+        defaultNodes={layout.nodes}
+        edges={edges}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        onNodeClick={(_, node) => onSelect(node.id)}
+        nodesConnectable={false}
+        nodesFocusable={false} // con teclado se elige desde la lista de tablas
+        edgesFocusable={false}
+        deleteKeyCode={null}
+        minZoom={0.1}
+        maxZoom={1.5}
+        fitView
+        fitViewOptions={{ padding: "20px", maxZoom: 1 }}
+      >
+        <Controls showInteractive={false} />
+      </ReactFlow>
+    </SelectedTable>
+  );
+}
