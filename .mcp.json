@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "agente-sql": {
+      "command": "uv",
+      "args": ["run", "--directory", "backend", "python", "../mcp_server/server.py"]
+    }
+  }
+}

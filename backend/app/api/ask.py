@@ -26,7 +26,7 @@ T = TypeVar("T")
 
 
 def get_auditor(base: BaseDep) -> Auditor:
-    return crear_auditor(get_app_engine(), base.perfil.nombre)
+    return crear_auditor(get_app_engine(), base.perfil.nombre, "web")
 
 
 AuditorDep = Annotated[Auditor, Depends(get_auditor)]

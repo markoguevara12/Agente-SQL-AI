@@ -6,6 +6,7 @@ dependencies = [
     "cryptography>=51.0.1",
     "fastapi[standard]>=0.168.0",
     "litellm>=1.113.3",
+    "mcp>=2.3.0",
     "oracledb>=26.2.0",
     "psycopg[binary]>=3.3.10",
     "pydantic-settings>=2.16.4",
@@ -23,6 +24,6 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = [".", "tests", "../database/seed"]
+pythonpath = [".", "tests", "../database/seed", ".."]
 markers = ["ia: usa la IA real y gasta consultas (uv run pytest -m ia)"]
 addopts = "-m 'not ia'"

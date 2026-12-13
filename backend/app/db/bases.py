@@ -31,6 +31,7 @@ class Perfil:
     descripciones: str | None
     max_segundos: int | None
     max_filas: int | None
+    mcp: bool  # un asistente externo puede consultarla
 
 
 @dataclass(frozen=True)

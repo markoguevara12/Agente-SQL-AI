@@ -22,6 +22,9 @@ from app.security.validator import SQLNoPermitido, validar_consulta
 
 logger = logging.getLogger(__name__)
 
+# Lo que puede pasar en lugar de que el modelo devuelva SQL
+SIN_SQL = (PreguntaSinRespuesta, ReglaNoEntendida, ErrorIA)
+
 
 class ErrorConsulta(Exception):
     """El mensaje se le muestra al usuario.
@@ -56,9 +59,8 @@ def responder(
         try:
             generado = generar_sql(pregunta, esquema, base.motor, anterior, intento_fallido,
                                    reglas)
-        except (PreguntaSinRespuesta, ReglaNoEntendida, ErrorIA) as error:
-            estado = "error" if isinstance(error, ErrorIA) else "rechazada"
-            auditar(Registro(pregunta, estado, error=str(error)))
+        except SIN_SQL as error:
+            _auditar_sin_sql(pregunta, error, auditar)
             raise
         if isinstance(generado, ReglaNueva):
             auditar(Registro(pregunta, "propuesta"))
@@ -74,6 +76,24 @@ def responder(
             intento_fallido = (error.sql, error.detalle_sql)
 
 
+def generar_sin_ejecutar(
+    pregunta: str, base: Base, auditar: Auditor, reglas: Reglas = Reglas()
+) -> str:
+    """Solo el SQL, ya validado. No toca los datos de la base."""
+    esquema = describir_esquema(leer_esquema(base))
+    try:
+        generado = generar_sql(pregunta, esquema, base.motor, reglas=reglas)
+        if isinstance(generado, ReglaNueva):
+            raise PreguntaSinRespuesta("Eso define una regla de negocio, no es una pregunta. "
+                                       "Las reglas se crean y confirman desde la web.")
+    except SIN_SQL as error:
+        _auditar_sin_sql(pregunta, error, auditar)
+        raise
+    sql = _validar(pregunta, generado, base, auditar)
+    auditar(Registro(pregunta, "propuesta", sql=sql))
+    return sql
+
+
 def ejecutar_editado(
     sql: str, pregunta: str | None, base: Base, auditar: Auditor
 ) -> Respuesta:
@@ -87,16 +107,24 @@ def ejecutar_editado(
         raise ErrorConsulta(f"Error en el SQL: {error.detalle_sql}", error.sql) from error
 
 
+def _auditar_sin_sql(pregunta: str, error: Exception, auditar: Auditor) -> None:
+    estado = "error" if isinstance(error, ErrorIA) else "rechazada"
+    auditar(Registro(pregunta, estado, error=str(error)))
+
+
+def _validar(pregunta: str, sql: str, base: Base, auditar: Auditor) -> str:
+    try:
+        return validar_consulta(sql, [t.nombre for t in leer_esquema(base)],
+                                base.motor.dialecto, base.esquemas)
+    except SQLNoPermitido as error:
+        auditar(Registro(pregunta, "rechazada", sql=sql, error=str(error)))
+        raise
+
+
 def _validar_y_ejecutar(
     pregunta: str, sql_original: str, base: Base, auditar: Auditor
 ) -> Respuesta:
-    try:
-        sql = validar_consulta(sql_original, [t.nombre for t in leer_esquema(base)],
-                               base.motor.dialecto, base.esquemas)
-    except SQLNoPermitido as error:
-        auditar(Registro(pregunta, "rechazada", sql=sql_original, error=str(error)))
-        raise
-
+    sql = _validar(pregunta, sql_original, base, auditar)
     inicio = time.perf_counter()
     try:
         resultado = ejecutar_consulta(base, sql)

@@ -20,6 +20,7 @@ El agente tiene dos modos con permisos distintos.
 | Explicación del SQL | Sí | Sí, con el impacto esperado |
 | Gráfico del resultado | Sí | Opcional |
 | Registro (auditoría) | Sí | Sí, obligatorio |
+| Disponible por MCP | Sí, en los perfiles habilitados | No |
 | Visible en el portafolio | Sí | No, o solo como demo grabada |
 
 Otras funciones en ambos modos:
@@ -54,7 +55,7 @@ Toda pregunta pasa por la validación. En modo consulta se ejecuta directo; en m
 | Base principal | PostgreSQL (Docker) | Base de prueba generada por Claude Code |
 | Bases secundarias | Oracle Database Free, MySQL y SQL Server (Docker) | Probar el soporte para los cuatro motores básicos |
 | Servidor MCP | SDK oficial de MCP para Python | Exponer el agente a otros asistentes de IA |
-| Despliegue | Vercel (frontend) y Oracle Cloud Always Free (backend y PostgreSQL en Docker) | Link público para el portafolio, sin costo |
+| Despliegue | Vercel (frontend), Render (backend) y Neon (PostgreSQL) | Link público para el portafolio, sin costo y sin tarjeta |
 
 ## Seguridad y control
 
@@ -75,7 +76,12 @@ Regla base: la IA propone y una persona aprueba. Nada con riesgo se ejecuta sin 
 - Dialecto por motor: el prompt indica el motor para generar SQL correcto (FETCH FIRST en Oracle, LIMIT en PostgreSQL y MySQL, TOP en SQL Server).
 - Archivo YAML de descripciones por base para explicar tablas o columnas con nombres poco claros.
 - Perfiles de conexión: nombre, cadena de conexión, modo permitido y archivo de descripciones.
-- Servidor MCP con herramientas: listar bases, ver esquema, generar SQL y ejecutar consulta, respetando los mismos permisos y aprobaciones.
+- Servidor MCP con herramientas: listar bases, ver esquema, generar SQL y ejecutar consulta, con la misma validación, usuario de solo lectura y auditoría que la web. Decisiones:
+  - Cada perfil de conexión se habilita para MCP explícitamente, apagado por defecto. Al inicio, solo las cuatro bases de prueba. Habilitarlo autoriza a que los resultados lleguen al asistente conectado.
+  - El modo administrador queda fuera de MCP.
+  - Tope de 200 filas por consulta, o el del perfil si es menor.
+  - La auditoría registra el origen de cada ejecución: `mcp` o `web`.
+  - Las herramientas se declaran de solo lectura.
 
 ## Explorador visual de la base
 
@@ -146,9 +152,9 @@ Cada etapa termina con algo que funciona. Total estimado: unas tres o cuatro sem
      Entregable: la misma pregunta funciona en PostgreSQL, Oracle, MySQL y SQL Server (pruebas por turnos).
    - **7b, reglas de negocio:** grupos de códigos, reglas por base guardadas en `agente_app`, creación desde el chat con confirmación y pantalla para editarlas.
      Entregable: una regla creada desde el chat cambia la respuesta de "¿qué está por agotarse?".
-8. **Servidor MCP (1–2 días):** herramientas del agente expuestas por MCP y prueba desde Claude.
+8. **Servidor MCP (1–2 días):** herramientas del agente expuestas por MCP, solo en modo consulta y para los perfiles habilitados, y prueba desde Claude.
    Entregable: Claude consulta la base a través del agente.
-9. **Despliegue y portafolio (2–3 días):** frontend en Vercel; backend y PostgreSQL con Docker en una máquina de Oracle Cloud Always Free con HTTPS; despliegue automático con GitHub Actions; README con capturas, video corto mostrando los cuatro motores y sección tipo Storybook en el portafolio 3D.
+9. **Despliegue y portafolio (2–3 días):** frontend en Vercel; backend en Render (plan gratis, con Docker o Python); PostgreSQL en Neon (base de prueba `pura_vida` y base propia `agente_app`); despliegue automático desde GitHub; un ping periódico (cron-job.org) para que Render no se duerma; README con capturas, video corto mostrando los cuatro motores y sección tipo Storybook en el portafolio 3D.
    Entregable: link público listo para reclutadores.
 
 ## Hosting gratuito
@@ -156,6 +162,7 @@ Cada etapa termina con algo que funciona. Total estimado: unas tres o cuatro sem
 | Pieza | Dónde | Notas |
 | --- | --- | --- |
 | Frontend | Vercel (plan gratis) | Despliegue automático desde GitHub |
-| Backend + PostgreSQL | Máquina virtual de Oracle Cloud Always Free, con Docker Compose | No se duerme; HTTPS con Caddy o Nginx + Let's Encrypt |
+| Backend | Render (plan gratis) | No pide tarjeta; HTTPS incluido. Se duerme tras unos 15 minutos sin uso: se mantiene despierto con un ping de cron-job.org |
+| PostgreSQL | Neon (plan gratis) | No pide tarjeta; aloja `pura_vida` (solo lectura para el agente) y `agente_app` |
 | IA | Gemini (capa gratuita) | Con límite de consultas por persona en la demo. En la capa gratuita Google puede usar los datos enviados, por eso la base es ficticia |
 | Oracle, MySQL y SQL Server | Solo en local | Se muestran en el README con video o capturas; no caben bien en un hosting gratis |

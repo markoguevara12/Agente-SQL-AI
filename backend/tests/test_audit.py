@@ -38,13 +38,20 @@ def sqlstate(conn, sentencia):
     Registro("crear índice", "propuesta", modo="administrador"),
 ])
 def test_puede_insertar(conn, registro):
-    insertar(conn, registro, "prueba")
+    insertar(conn, registro, "prueba", "web")
 
 
 @pytest.mark.parametrize("estado", ["aprobada", "ejecutada"])
 def test_modo_administrador_exige_aprobacion(conn, estado):
     with pytest.raises(DBAPIError) as error:
-        insertar(conn, Registro("crear índice", estado, modo="administrador"), "prueba")
+        insertar(conn, Registro("crear índice", estado, modo="administrador"), "prueba", "web")
+    assert error.value.orig.sqlstate == "23514"  # check_violation
+
+
+def test_por_mcp_solo_existe_el_modo_consulta(conn):
+    insertar(conn, Registro("¿Cuántas ventas?", "ejecutada", sql="SELECT 1"), "prueba", "mcp")
+    with pytest.raises(DBAPIError) as error:
+        insertar(conn, Registro("crear índice", "propuesta", modo="administrador"), "prueba", "mcp")
     assert error.value.orig.sqlstate == "23514"  # check_violation
 
 
@@ -55,6 +62,7 @@ def test_modo_administrador_exige_aprobacion(conn, estado):
     "TRUNCATE ejecuciones",
     "DROP TABLE ejecuciones",
     "UPDATE perfiles SET usuario = 'pura_vida_owner'",
+    "UPDATE perfiles SET mcp = true",
     "INSERT INTO perfiles (nombre) VALUES ('x')",
 ])
 def test_solo_puede_insertar(conn, sentencia):
@@ -81,4 +89,4 @@ def test_si_no_se_puede_registrar_avisa():
     caida = create_engine("postgresql+psycopg://x:x@127.0.0.1:1/x",
                           connect_args={"connect_timeout": 2})
     with pytest.raises(ErrorAuditoria):
-        crear_auditor(caida, "prueba")(Registro("hola", "ejecutada"))
+        crear_auditor(caida, "prueba", "web")(Registro("hola", "ejecutada"))
