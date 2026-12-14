@@ -29,6 +29,7 @@ import {
   type Point,
 } from "@/lib/graph";
 import type { Relation, TableSchema } from "@/lib/types";
+import { DiagramSkeleton } from "./diagram-skeleton";
 
 type TableNode = Node<
   { table: TableSchema; columns: TableSchema["columns"]; hidden: number; foreign: string[] },
@@ -151,6 +152,20 @@ async function layoutTables(
   return { nodes, routes };
 }
 
+/** Distribuciones ya calculadas, por tablas y relaciones: volver a una es instantáneo. */
+const layouts = new Map<string, Layout>();
+
+async function loadLayout(
+  key: string,
+  ...graph: [TableSchema[], Relation[], Relation[]]
+): Promise<Layout> {
+  const known = layouts.get(key);
+  if (known) return known;
+  const layout = await layoutTables(...graph);
+  layouts.set(key, layout);
+  return layout;
+}
+
 export function SchemaDiagram({
   tables,
   relations,
@@ -166,16 +181,25 @@ export function SchemaDiagram({
   selected: string;
   onSelect: (table: string) => void;
 }) {
-  const layoutKey = [...tables.map((table) => table.name), ...drawn.map(relationId)].join(",");
-  const [layout, setLayout] = useState<(Layout & { key: string }) | null>(null);
+  const layoutKey = useMemo(
+    () => JSON.stringify([tables, relations, drawn]),
+    [tables, relations, drawn],
+  );
+  const [latest, setLatest] = useState<(Layout & { key: string }) | null>(null);
+  const known = layouts.get(layoutKey);
+  // Mientras se calcula otra, queda a la vista la anterior
+  const layout = useMemo(
+    () => (known ? { key: layoutKey, ...known } : latest),
+    [known, layoutKey, latest],
+  );
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let current = true;
-    layoutTables(tables, relations, drawn).then(
+    loadLayout(layoutKey, tables, relations, drawn).then(
       (result) => {
         if (!current) return;
-        setLayout({ key: layoutKey, ...result });
+        setLatest({ key: layoutKey, ...result });
         setFailed(false);
       },
       (error) => {
@@ -216,7 +240,7 @@ export function SchemaDiagram({
   }, [layout, drawn, selected]);
 
   if (failed) return <p className="p-6 pt-16 text-danger">No se pudo dibujar el diagrama.</p>;
-  if (!layout) return <p className="p-6 pt-16 text-muted">Acomodando las tablas…</p>;
+  if (!layout) return <DiagramSkeleton />;
   return (
     <SelectedTable value={selected}>
       <ReactFlow

@@ -32,6 +32,7 @@ class Perfil:
     max_segundos: int | None
     max_filas: int | None
     mcp: bool  # un asistente externo puede consultarla
+    moneda: str | None  # código ISO; sin ella, los montos van sin símbolo
 
 
 @dataclass(frozen=True)

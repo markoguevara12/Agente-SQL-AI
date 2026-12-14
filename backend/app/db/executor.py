@@ -15,6 +15,8 @@ class Resultado:
     filas: list[list[Any]]
     truncado: bool
     duracion_ms: int
+    # Por columna: si el tipo de la base tiene decimales. Al pasar a JSON, 100.00 queda en 100
+    con_decimales: list[bool]
 
 
 def _a_json(valor: Any) -> Any:
@@ -25,6 +27,12 @@ def _a_json(valor: Any) -> Any:
             return str(valor)
         return int(valor) if valor == valor.to_integral_value() else float(valor)
     return str(valor)
+
+
+def _tiene_decimales(valor: Any) -> bool:
+    if isinstance(valor, Decimal):
+        return valor.is_finite() and valor.as_tuple().exponent < 0
+    return isinstance(valor, float)
 
 
 def ejecutar_consulta(
@@ -48,4 +56,6 @@ def ejecutar_consulta(
         filas=[[_a_json(v) for v in fila] for fila in filas[:max_filas]],
         truncado=len(filas) > max_filas,
         duracion_ms=round((time.perf_counter() - inicio) * 1000),
+        con_decimales=[any(_tiene_decimales(fila[i]) for fila in filas)
+                       for i in range(len(columnas))],
     )

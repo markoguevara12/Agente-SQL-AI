@@ -41,12 +41,22 @@ export type RuleProposal = { rule: RuleDraft; book: RuleBook };
 
 export type Cell = string | number | boolean | null;
 
+/** Lo decide el backend, que conoce el tipo de cada columna. */
+export type ColumnFormat = "text" | "label" | "percent" | "money" | "integer" | "decimal";
+
 export type QueryResult = {
   sql: string;
   columns: string[];
   rows: Cell[][];
   truncated: boolean;
   duration_ms: number;
+  /** Uno por columna, para mostrar. El CSV conserva los nombres originales. */
+  titles: string[];
+  formats: ColumnFormat[];
+  /** Símbolo de los montos, si la base tiene una moneda definida. */
+  currency: string | null;
+  /** La respuesta en una frase. */
+  summary: string;
 };
 
 export type TableSchema = {

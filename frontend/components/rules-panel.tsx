@@ -7,6 +7,7 @@ import { setMenuOpen } from "@/lib/shell";
 import { deleteGroup, deleteRule, QueryError, updateGroup } from "@/lib/client";
 import { describeRule, describeTarget, parsePatterns, RULE_TYPES } from "@/lib/rules";
 import type { Group, RuleBook, RuleDraft, RuleType } from "@/lib/types";
+import AvatarPixel from "./avatar-pixel";
 import { EMPTY_RULE, PatternsField, RuleForm } from "./rule-form";
 import { SidebarSlot } from "./sidebar-slot";
 
@@ -110,6 +111,9 @@ export function RulesPanel({ book }: { book: RuleBook }) {
     (group) => !filter || !("group" in filter) || group.id === filter.group,
   );
 
+  const empty = book.rules.length === 0 && book.groups.length === 0 && !draft;
+  const addRule = () => setDraft({ ...EMPTY_RULE, group: "" });
+
   const refresh = () => startRefresh(() => router.refresh());
   // Al volver a la página, Next.js muestra la copia anterior: pudo cambiar desde el chat
   useEffect(() => startRefresh(() => router.refresh()), [router]);
@@ -170,156 +174,171 @@ export function RulesPanel({ book }: { book: RuleBook }) {
 
       <div aria-live="polite">{error && <p className="mb-4 text-danger">{error}</p>}</div>
 
-      <div className="grid gap-x-12 gap-y-10 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <section aria-labelledby="rules-title">
-          <h2 id="rules-title" className="mb-2 text-xl font-medium">
-            Reglas
-          </h2>
-          {rules.length === 0 ? (
-            <p className="text-muted">
-              {filter
-                ? "No hay reglas de este tipo o grupo."
-                : "Todavía no hay. Creá una acá, o dictala en el chat: «para bebidas, avisame cuando queden menos de 20»."}
-            </p>
-          ) : (
-            (Object.keys(RULE_TYPES) as RuleType[]).map((type) => {
-              const ofType = rules.filter((rule) => rule.type === type);
-              if (ofType.length === 0) return null;
-              return (
-                <div key={type} className="mb-4">
-                  <h3 className="mb-2 text-sm text-muted">{RULE_TYPES[type].label}</h3>
-                  <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] gap-3">
-                    {ofType.map((rule) => {
-                      const group = book.groups.find((item) => item.id === rule.group_id);
-                      return (
-                        <li
-                          key={rule.id}
-                          className="card flex flex-col justify-between gap-3 p-4"
-                        >
-                          <p className="min-w-0">
-                            <span className="font-medium">{describeTarget(rule, book.groups)}</span>
-                            <br />
-                            <span className="text-sm">{describeRule(rule)}</span>
-                          </p>
-                          <div className="flex gap-2">
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() =>
-                                setDraft({
-                                  type: rule.type,
-                                  value: rule.value,
-                                  group: group?.name ?? null,
-                                  code: rule.code,
-                                  patterns: [],
-                                })
-                              }
-                              className="button-quiet"
-                            >
-                              <Pencil aria-hidden size={16} strokeWidth={1.75} />
-                              Editar
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => change(() => deleteRule(rule.id))}
-                              className="button-quiet"
-                            >
-                              <Trash2 aria-hidden size={16} strokeWidth={1.75} />
-                              Borrar
-                            </button>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              );
-            })
-          )}
-
-          {draft ? (
-            <div className="card appear mt-4 max-w-2xl p-5">
-              <RuleForm
-                // La clave reinicia el formulario al elegir otra regla para editar
-                key={JSON.stringify(draft)}
-                initial={draft}
-                book={book}
-                valueOnly={draft.value !== null}
-                onSaved={() => {
-                  setDraft(null);
-                  refresh();
-                }}
-                onCancel={() => setDraft(null)}
-              />
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setDraft({ ...EMPTY_RULE, group: "" })}
-              className="button-primary mt-4"
-            >
-              <Plus aria-hidden size={16} strokeWidth={1.75} />
-              Agregar regla
-            </button>
-          )}
-        </section>
-
-        <section aria-labelledby="groups-title">
-          <h2 id="groups-title" className="mb-2 text-xl font-medium">
-            Grupos de productos
-          </h2>
-          <p className="text-sm text-muted">
-            {book.groups.length > 0
-              ? `También los podés nombrar en cualquier pregunta: «¿cuánto vendió ${book.groups[0].name} este mes?».`
-              : "Todavía no hay. Se crean al agregar una regla para un grupo, con los códigos de sus productos."}
+      {empty ? (
+        <div className="mx-auto mt-[10dvh] flex max-w-md flex-col items-center text-center">
+          <AvatarPixel size={72} />
+          <p className="mt-4 text-xl font-medium">Enseñame cómo trabajás</p>
+          <p className="mt-2 text-muted">
+            Contame tus criterios, como cuándo un producto está por agotarse, y los uso en cada
+            respuesta.
           </p>
-          <ul className="mt-3 space-y-3">
-            {groups.map((group) => (
-              <li key={group.id} className="card p-4">
-                {editingGroup === group.id ? (
-                  <GroupForm
-                    group={group}
-                    busy={busy}
-                    onSave={(name, patterns) => change(() => updateGroup(group.id, name, patterns))}
-                    onCancel={() => setEditingGroup(null)}
-                  />
-                ) : (
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                    <p className="min-w-0 flex-1 basis-60">
-                      <span className="font-medium">{group.name}</span>
-                      <br />
-                      <span className="font-mono text-sm break-words">
-                        {group.patterns.join(", ")}
-                      </span>
-                    </p>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => setEditingGroup(group.id)}
-                        className="button-quiet"
-                      >
-                        <Pencil aria-hidden size={16} strokeWidth={1.75} />
-                        Editar
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => removeGroup(group)}
-                        className="button-quiet"
-                      >
-                        <Trash2 aria-hidden size={16} strokeWidth={1.75} />
-                        Borrar
-                      </button>
-                    </div>
+          <button type="button" onClick={addRule} className="button-primary mt-5">
+            <Plus aria-hidden size={16} strokeWidth={1.75} />
+            Agregar regla
+          </button>
+        </div>
+      ) : (
+        <div className="grid gap-x-12 gap-y-10 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <section aria-labelledby="rules-title">
+            <h2 id="rules-title" className="mb-2 text-xl font-medium">
+              Reglas
+            </h2>
+            {rules.length === 0 ? (
+              <p className="text-muted">
+                {filter
+                  ? "No hay reglas de este tipo o grupo."
+                  : "Todavía no hay. También las podés dictar en el chat."}
+              </p>
+            ) : (
+              (Object.keys(RULE_TYPES) as RuleType[]).map((type) => {
+                const ofType = rules.filter((rule) => rule.type === type);
+                if (ofType.length === 0) return null;
+                return (
+                  <div key={type} className="mb-4">
+                    <h3 className="mb-2 text-sm text-muted">{RULE_TYPES[type].label}</h3>
+                    <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] gap-3">
+                      {ofType.map((rule) => {
+                        const group = book.groups.find((item) => item.id === rule.group_id);
+                        return (
+                          <li
+                            key={rule.id}
+                            className="card flex flex-col justify-between gap-3 p-4"
+                          >
+                            <p className="min-w-0">
+                              <span className="font-medium">{describeTarget(rule, book.groups)}</span>
+                              <br />
+                              <span className="text-sm">{describeRule(rule)}</span>
+                            </p>
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  setDraft({
+                                    type: rule.type,
+                                    value: rule.value,
+                                    group: group?.name ?? null,
+                                    code: rule.code,
+                                    patterns: [],
+                                  })
+                                }
+                                className="button-quiet"
+                              >
+                                <Pencil aria-hidden size={16} strokeWidth={1.75} />
+                                Editar
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => change(() => deleteRule(rule.id))}
+                                className="button-quiet"
+                              >
+                                <Trash2 aria-hidden size={16} strokeWidth={1.75} />
+                                Borrar
+                              </button>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
                   </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
+                );
+              })
+            )}
+
+            {draft ? (
+              <div className="card appear mt-4 max-w-2xl p-5">
+                <RuleForm
+                  // La clave reinicia el formulario al elegir otra regla para editar
+                  key={JSON.stringify(draft)}
+                  initial={draft}
+                  book={book}
+                  valueOnly={draft.value !== null}
+                  onSaved={() => {
+                    setDraft(null);
+                    refresh();
+                  }}
+                  onCancel={() => setDraft(null)}
+                />
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={addRule}
+                className="button-primary mt-4"
+              >
+                <Plus aria-hidden size={16} strokeWidth={1.75} />
+                Agregar regla
+              </button>
+            )}
+          </section>
+
+          <section aria-labelledby="groups-title">
+            <h2 id="groups-title" className="mb-2 text-xl font-medium">
+              Grupos de productos
+            </h2>
+            <p className="text-sm text-muted">
+              {book.groups.length > 0
+                ? `También los podés nombrar en cualquier pregunta: «¿cuánto vendió ${book.groups[0].name} este mes?».`
+                : "Todavía no hay. Se crean al agregar una regla para un grupo, con los códigos de sus productos."}
+            </p>
+            <ul className="mt-3 space-y-3">
+              {groups.map((group) => (
+                <li key={group.id} className="card p-4">
+                  {editingGroup === group.id ? (
+                    <GroupForm
+                      group={group}
+                      busy={busy}
+                      onSave={(name, patterns) => change(() => updateGroup(group.id, name, patterns))}
+                      onCancel={() => setEditingGroup(null)}
+                    />
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                      <p className="min-w-0 flex-1 basis-60">
+                        <span className="font-medium">{group.name}</span>
+                        <br />
+                        <span className="font-mono text-sm break-words">
+                          {group.patterns.join(", ")}
+                        </span>
+                      </p>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setEditingGroup(group.id)}
+                          className="button-quiet"
+                        >
+                          <Pencil aria-hidden size={16} strokeWidth={1.75} />
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => removeGroup(group)}
+                          className="button-quiet"
+                        >
+                          <Trash2 aria-hidden size={16} strokeWidth={1.75} />
+                          Borrar
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      )}
     </>
   );
 }

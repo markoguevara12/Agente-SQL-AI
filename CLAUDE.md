@@ -88,6 +88,7 @@ Completá esta sección a medida que se creen los scripts:
 - Aplicar el usuario administrador a una base creada antes de la etapa 6 (una sola vez): `docker compose exec postgres bash /docker-entrypoint-initdb.d/04_administrador.sh`
 - Agregar el acceso por MCP a una base anterior a la etapa 8 (una sola vez): `docker compose exec postgres bash /docker-entrypoint-initdb.d/06_mcp.sh` y reiniciar el backend
 - Agregar las preguntas de ejemplo a una base anterior (una sola vez): `docker compose exec postgres bash /docker-entrypoint-initdb.d/07_preguntas.sh`. Las genera la IA al abrir el inicio y se rehacen solas si cambia el esquema
+- Agregar la moneda de cada base y las reglas de ejemplo a una base anterior (una sola vez): los scripts `08_moneda.sh` y `09_reglas_ejemplo.sh`, igual que el anterior, y reiniciar el backend. `perfiles.moneda` es el código ISO (`CRC`, `USD`); vacío, los montos van sin símbolo
 - Servidor MCP: Claude Code lo encuentra por `.mcp.json` al abrir el proyecto (pide aprobarlo la primera vez; se revisa con `/mcp`). A mano: `cd backend && uv run python ../mcp_server/server.py`
 - Habilitar una base para MCP (`false` para apagarla; tiene efecto inmediato): `docker compose exec postgres sh -c 'psql -U $POSTGRES_USER -d $APP_DB -c "UPDATE perfiles SET mcp = true WHERE nombre = \$\$mi_base\$\$"'`
 - Activar el modo administrador: `ADMIN_ENABLED=true` en `.env` y reiniciar el backend. La clave para entrar es `ADMIN_KEY`

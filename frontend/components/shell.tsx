@@ -1,6 +1,7 @@
 "use client";
 
 import { Menu } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { createContext, use, useEffect, type ReactNode } from "react";
 import { setMenuOpen, useMenuOpen, type Connection } from "@/lib/shell";
 import { Sidebar } from "./sidebar";
@@ -22,6 +23,7 @@ export function Shell({
   children: ReactNode;
 }) {
   const menuOpen = useMenuOpen();
+  const onDiagram = usePathname() === "/explorar";
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -48,6 +50,13 @@ export function Shell({
           />
         )}
         <div inert={menuOpen} className="relative min-w-0 flex-1">
+          {/* Lo que pasa por debajo del botón se desvanece. El diagrama no se desplaza. */}
+          {!onDiagram && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 top-0 z-10 h-16 bg-linear-to-b from-surface from-70% to-transparent lg:hidden"
+            />
+          )}
           <button
             type="button"
             aria-label="Abrir el menú"

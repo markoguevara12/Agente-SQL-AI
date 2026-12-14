@@ -1,4 +1,4 @@
-import { formatCell, formatColumn } from "@/lib/format";
+import { formatCell } from "@/lib/format";
 import type { QueryResult } from "@/lib/types";
 
 export function ResultTable({ result }: { result: QueryResult }) {
@@ -12,7 +12,7 @@ export function ResultTable({ result }: { result: QueryResult }) {
       <table className="data-table">
         <thead>
           <tr>
-            {result.columns.map((column, index) => (
+            {result.titles.map((title, index) => (
               <th
                 key={index}
                 scope="col"
@@ -20,7 +20,7 @@ export function ResultTable({ result }: { result: QueryResult }) {
                   typeof result.rows[0]?.[index] === "number" ? "text-right" : ""
                 }`}
               >
-                {formatColumn(column)}
+                {title}
               </th>
             ))}
           </tr>
@@ -31,9 +31,11 @@ export function ResultTable({ result }: { result: QueryResult }) {
               {row.map((value, index) => (
                 <td
                   key={index}
-                  className={typeof value === "number" ? "text-right tabular-nums" : undefined}
+                  className={
+                    typeof value === "number" ? "whitespace-nowrap text-right tabular-nums" : undefined
+                  }
                 >
-                  {formatCell(value, result.columns[index])}
+                  {formatCell(value, result.formats[index], result.currency)}
                 </td>
               ))}
             </tr>

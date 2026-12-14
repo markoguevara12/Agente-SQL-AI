@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { buildChart, measureColumns } from "./chart.ts";
 import { toCsv } from "./csv.ts";
-import { formatCell, formatPeriod } from "./format.ts";
+import { formatCell, formatCompact, formatPeriod } from "./format.ts";
 
 test("una serie por mes es una línea en orden cronológico", () => {
   const chart = buildChart(["mes", "total"], [["2026-02", 5], ["2026-01", 3]], 1);
@@ -46,7 +46,16 @@ test("CSV: comillas, decimales, tildes y fórmulas", () => {
 test("formatos", () => {
   assert.equal(formatCell("2026-12-01T00:00:00"), "2026-12-01");
   assert.equal(formatCell("2026-12-01T08:30:00"), "2026-12-01 08:30:00");
-  assert.equal(formatCell(2026, "anio"), "2026");
+  assert.equal(formatCell(2026, "label"), "2026");
+  const plain = (text: string) => text.replaceAll("\u00a0", " ");
+  // Los mismos casos que backend/tests/test_presentation.py
+  assert.equal(plain(formatCell(28.9, "percent")), "28,90 %");
+  assert.equal(plain(formatCell(1250300, "money", "₡")), "₡1 250 300,00");
+  assert.equal(plain(formatCell(-5.5, "money", "₡")), "-₡5,50");
+  assert.equal(plain(formatCell(1250, "money")), "1 250,00");
+  assert.equal(plain(formatCell(1250, "integer")), "1 250");
+  assert.equal(formatCell(2.5, "decimal"), "2,5");
+  assert.equal(plain(formatCompact(1_200_000, "money", "₡")), "₡1,2 M");
   assert.equal(formatPeriod("2026-09"), "set 2026");
   assert.equal(formatPeriod("2026-09-05T00:00:00"), "5 set 2026");
   assert.equal(formatPeriod("2026"), "2026");

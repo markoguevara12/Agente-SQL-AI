@@ -7,6 +7,7 @@ from sqlalchemy.exc import DBAPIError
 
 from app.agent.llm import ErrorIA, LimiteIA
 from app.agent.plan_analyzer import analizar
+from app.agent.presentation import Formato, presentar
 from app.agent.rules import ReglaNoEntendida
 from app.agent.service import ErrorConsulta, ejecutar_editado, responder
 from app.agent.sql_generator import Anterior, PreguntaSinRespuesta
@@ -55,6 +56,10 @@ class QueryResponse(BaseModel):
     rows: list[list[Any]]
     truncated: bool
     duration_ms: int
+    titles: list[str]
+    formats: list[Formato]
+    currency: str | None  # símbolo para las columnas de dinero
+    summary: str
 
 
 class RuleDraft(BaseModel):
@@ -92,13 +97,18 @@ class PlanResponse(BaseModel):
     can_propose: bool
 
 
-def a_respuesta(sql: str, resultado: Resultado) -> QueryResponse:
+def a_respuesta(sql: str, resultado: Resultado, moneda: str | None) -> QueryResponse:
+    presentacion = presentar(resultado, moneda)
     return QueryResponse(
         sql=sql,
         columns=resultado.columnas,
         rows=resultado.filas,
         truncated=resultado.truncado,
         duration_ms=resultado.duracion_ms,
+        titles=presentacion.titulos,
+        formats=presentacion.formatos,
+        currency=presentacion.simbolo,
+        summary=presentacion.resumen,
     )
 
 
@@ -133,7 +143,7 @@ def ask(
             rule=RuleDraft(type=respuesta.tipo, value=respuesta.valor, group=respuesta.grupo,
                            code=respuesta.codigo, patterns=respuesta.patrones),
             book=a_libro(reglas))
-    return a_respuesta(respuesta.sql, respuesta.resultado)
+    return a_respuesta(respuesta.sql, respuesta.resultado, base.perfil.moneda)
 
 
 @router.post("/execute")
@@ -141,7 +151,7 @@ def execute(body: ExecuteRequest, base: BaseDep, auditar: AuditorDep) -> QueryRe
     """Corre SQL editado por el usuario. No usa la IA."""
     respuesta = traducir_errores(
         lambda: ejecutar_editado(body.sql, body.question, base, auditar))
-    return a_respuesta(respuesta.sql, respuesta.resultado)
+    return a_respuesta(respuesta.sql, respuesta.resultado, base.perfil.moneda)
 
 
 @router.post("/plan")

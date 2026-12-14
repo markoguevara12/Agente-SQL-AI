@@ -110,7 +110,7 @@ def approve(
                                   admin, auditar))
     return ExecutionResponse(
         affected_rows=e.filas_afectadas, duration_ms=e.duracion_ms,
-        result=a_respuesta("", e.resultado) if e.resultado else None,
+        result=a_respuesta("", e.resultado, lectura.perfil.moneda) if e.resultado else None,
     )
 
 

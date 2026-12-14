@@ -14,16 +14,19 @@ import {
   YAxis,
 } from "recharts";
 import { buildChart, measureColumns, type ChartSpec } from "@/lib/chart";
-import { formatCell, formatColumn, formatCompact, formatPeriod } from "@/lib/format";
+import { formatCell, formatCompact, formatPeriod } from "@/lib/format";
 import type { QueryResult } from "@/lib/types";
 
 const TICK = { fill: "var(--muted)", fontSize: 12 };
 const ANIMATION_MS = 450;
 const CHARACTER_WIDTH = 6.5; // promedio a 12 px
+const DIGIT_WIDTH = 7.5;
 
 function shorten(text: string, length: number) {
   return text.length > length ? `${text.slice(0, length - 1)}…` : text;
 }
+
+type Format = (value: number) => string;
 
 type TooltipEntry = { dataKey?: unknown; value?: unknown };
 
@@ -32,11 +35,13 @@ function ChartTooltip({
   payload,
   label,
   spec,
+  format,
 }: {
   active?: boolean;
   payload?: readonly TooltipEntry[];
   label?: string | number;
   spec: ChartSpec;
+  format: Format;
 }) {
   if (!active || !payload?.length) return null;
   const title = String(label);
@@ -50,7 +55,7 @@ function ChartTooltip({
             {spec.series.length > 1 && (
               <span className="h-0.5 w-3" style={{ background: `var(--series-${index + 1})` }} />
             )}
-            <strong className="font-semibold">{formatCell(entry.value as number)}</strong>
+            <strong className="font-semibold">{format(entry.value as number)}</strong>
             <span className="text-muted">{spec.series[index]}</span>
           </p>
         );
@@ -59,7 +64,7 @@ function ChartTooltip({
   );
 }
 
-function LineView({ spec }: { spec: ChartSpec }) {
+function LineView({ spec, format, short }: { spec: ChartSpec; format: Format; short: Format }) {
   const gradient = useId();
   // Con varias series, los rellenos se taparían entre sí
   const single = spec.series.length === 1;
@@ -93,14 +98,14 @@ function LineView({ spec }: { spec: ChartSpec }) {
             minTickGap={24}
           />
           <YAxis
-            tickFormatter={formatCompact}
+            tickFormatter={short}
             tick={TICK}
             tickLine={false}
             axisLine={false}
-            width={64}
+            width={72}
           />
           <Tooltip
-            content={(props) => <ChartTooltip {...props} spec={spec} />}
+            content={(props) => <ChartTooltip {...props} spec={spec} format={format} />}
             cursor={{ stroke: "var(--axis)" }}
             isAnimationActive={false}
           />
@@ -125,10 +130,14 @@ function LineView({ spec }: { spec: ChartSpec }) {
   );
 }
 
-function BarView({ spec }: { spec: ChartSpec }) {
+function BarView({ spec, format }: { spec: ChartSpec; format: Format }) {
   const [chartWidth, setChartWidth] = useState(800);
   const longest = Math.max(...spec.points.map((point) => point.label.length));
   const axisWidth = Math.min(longest * CHARACTER_WIDTH + 16, 300, chartWidth * 0.42);
+  const valueWidth =
+    Math.max(...spec.points.map(({ s0 }) => (typeof s0 === "number" ? format(s0).length : 0))) *
+      DIGIT_WIDTH +
+    12;
   const labelLength = Math.floor((axisWidth - 12) / CHARACTER_WIDTH);
   return (
     <ResponsiveContainer
@@ -139,7 +148,7 @@ function BarView({ spec }: { spec: ChartSpec }) {
       <BarChart
         data={spec.points}
         layout="vertical"
-        margin={{ top: 8, right: 64, bottom: 8, left: 0 }}
+        margin={{ top: 8, right: valueWidth, bottom: 8, left: 0 }}
       >
         {/* Cada barra lleva su valor, así que el eje de números sobra */}
         <XAxis type="number" hide />
@@ -154,7 +163,7 @@ function BarView({ spec }: { spec: ChartSpec }) {
           interval={0}
         />
         <Tooltip
-          content={(props) => <ChartTooltip {...props} spec={spec} />}
+          content={(props) => <ChartTooltip {...props} spec={spec} format={format} />}
           cursor={{ fill: "var(--hover)", opacity: 0.5 }}
           isAnimationActive={false}
         />
@@ -170,7 +179,7 @@ function BarView({ spec }: { spec: ChartSpec }) {
             position="right"
             fill="var(--foreground)"
             fontSize={12}
-            formatter={(value) => (typeof value === "number" ? formatCompact(value) : "")}
+            formatter={(value) => (typeof value === "number" ? format(value) : "")}
           />
         </Bar>
       </BarChart>
@@ -185,6 +194,11 @@ export function ResultChart({ result }: { result: QueryResult }) {
   if (measure === undefined) return null;
   const spec = buildChart(result.columns, result.rows, measure);
   if (!spec) return null;
+  const { currency } = result;
+  const type = result.formats[measure];
+  const format = (value: number) => formatCell(value, type, currency);
+  // Las cifras completas no entran en el eje: están en la tabla y al pasar el mouse
+  const short = (value: number) => formatCompact(value, type, currency);
 
   return (
     <figure className="my-4">
@@ -199,16 +213,20 @@ export function ResultChart({ result }: { result: QueryResult }) {
             >
               {measures.map((index) => (
                 <option key={index} value={index}>
-                  {formatColumn(result.columns[index])}
+                  {result.titles[index]}
                 </option>
               ))}
             </select>
           </label>
         ) : (
-          formatColumn(result.columns[measure])
+          result.titles[measure]
         )}
       </figcaption>
-      {spec.kind === "line" ? <LineView spec={spec} /> : <BarView spec={spec} />}
+      {spec.kind === "line" ? (
+        <LineView spec={spec} format={format} short={short} />
+      ) : (
+        <BarView spec={spec} format={format} />
+      )}
     </figure>
   );
 }

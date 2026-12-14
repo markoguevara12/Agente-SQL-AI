@@ -138,6 +138,12 @@ body {
   .icon-button {
     @apply flex size-10 shrink-0 items-center justify-center rounded-xl text-muted transition-colors duration-150 hover:bg-hover hover:text-foreground;
   }
+  .skeleton {
+    @apply rounded-md;
+    background: linear-gradient(90deg, var(--line) 35%, var(--hover) 50%, var(--line) 65%) fixed;
+    background-size: 200% 100%;
+    animation: shimmer 1.8s linear infinite;
+  }
   .card {
     @apply rounded-2xl border border-line bg-raised shadow-soft;
   }
@@ -204,6 +210,7 @@ body {
   ::before,
   ::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important; /* si no, las continuas parpadean */
     transition-duration: 0.01ms !important;
   }
 }
@@ -234,4 +241,13 @@ body {
 .react-flow__handle {
   opacity: 0;
   pointer-events: none;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
 }

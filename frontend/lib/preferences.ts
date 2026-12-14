@@ -23,10 +23,8 @@ export function toggleTheme() {
   const root = document.documentElement;
   const system = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   const next = (root.dataset.theme ?? system) === "dark" ? "light" : "dark";
-  // Si coincide con el sistema, no se fija: vuelve a seguirlo
-  if (next === system) delete root.dataset.theme;
-  else root.dataset.theme = next;
-  remember(THEME_KEY, next === system ? null : next);
+  root.dataset.theme = next;
+  remember(THEME_KEY, next);
 }
 
 export function toggleSidebar() {

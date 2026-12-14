@@ -36,7 +36,6 @@ type Turn = {
 
 function describeResult(result: QueryResult) {
   const count = result.rows.length;
-  if (count === 0) return "La consulta no devolvió filas.";
   const rows = `${count.toLocaleString("es-CR")} ${count === 1 ? "fila" : "filas"}`;
   const more = result.truncated
     ? " Hay más: la tabla, el gráfico y el CSV incluyen solo las primeras."
@@ -60,7 +59,12 @@ function TurnView({
       <div aria-live="polite">
         {turn.busy && <p className="prose-answer text-muted motion-safe:animate-pulse">Consultando…</p>}
         {turn.error && <p className="prose-answer text-danger">{turn.error}</p>}
-        {result && !turn.busy && <p className="text-sm text-muted">{describeResult(result)}</p>}
+        {result && !turn.busy && (
+          <>
+            <p className="prose-answer text-balance">{result.summary}</p>
+            <p className="mt-1 text-sm text-muted">{describeResult(result)}</p>
+          </>
+        )}
       </div>
 
       {turn.proposal && <RuleProposalView proposal={turn.proposal} />}

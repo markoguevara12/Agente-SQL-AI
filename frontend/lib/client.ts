@@ -1,4 +1,5 @@
 import type {
+  DatabaseSchema,
   Execution,
   Explanation,
   PlanAnalysis,
@@ -58,6 +59,10 @@ async function send<T>(
     throw new QueryError(invalid.msg.replace("Value error, ", ""), null, response.status);
   }
   throw new QueryError("No se pudo completar el pedido.", null, response.status);
+}
+
+export function readSchema() {
+  return send<DatabaseSchema>("GET", "/api/schema");
 }
 
 export function askQuestion(
