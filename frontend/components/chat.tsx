@@ -26,7 +26,7 @@ const EXAMPLES = [
 
 /** Cuánto dura el festejo del avatar al llegar una respuesta. */
 const DONE_MS = 2200;
-const AVATAR_SIZE = 72; // unos 54 px de dibujo: el resto es aire para el salto y las chispas
+const AVATAR_SIZE = 108; // unos 81 px de dibujo: el resto es aire para el salto y las chispas
 
 type Turn = {
   id: number;
@@ -240,13 +240,13 @@ export function Chat({ database }: { database: Database | null }) {
         className={`mx-auto flex min-h-full w-full max-w-3xl flex-col px-4 ${started ? "" : "justify-center py-16"}`}
       >
         {started ? (
-          <div className="flex-1 pb-20 pt-16 lg:pt-10">
+          <div className="flex-1 pb-28 pt-16 lg:pt-10">
             {turns.map((turn, index) => (
               <div
                 key={turn.id}
                 ref={index === turns.length - 1 ? lastTurn : undefined}
                 // El último turno ocupa la pantalla: así queda arriba aunque la respuesta tarde
-                className="scroll-mt-16 last:min-h-[calc(100dvh-17rem)] lg:scroll-mt-10"
+                className="scroll-mt-16 last:min-h-[calc(100dvh-19rem)] lg:scroll-mt-10"
               >
                 <TurnView
                   turn={turn}
@@ -260,7 +260,7 @@ export function Chat({ database }: { database: Database | null }) {
         ) : (
           <div className="mb-5 flex items-end justify-center gap-2">
             {avatar}
-            <h1 className="pb-1.5 text-3xl font-medium text-balance sm:text-4xl">
+            <h1 className="pb-4 text-2xl font-medium text-balance sm:text-4xl">
               ¿Qué querés saber de tus datos?
             </h1>
           </div>
@@ -274,7 +274,7 @@ export function Chat({ database }: { database: Database | null }) {
               {/* La respuesta se desvanece antes de llegar al avatar */}
               <div
                 aria-hidden
-                className="pointer-events-none absolute inset-x-0 bottom-full -z-10 -mb-6 h-24 bg-linear-to-t from-surface from-65% to-transparent"
+                className="pointer-events-none absolute inset-x-0 bottom-full -z-10 -mb-6 h-34 bg-linear-to-t from-surface from-65% to-transparent"
               />
               <div className="pointer-events-none absolute bottom-full left-3 -mb-px">{avatar}</div>
             </>
