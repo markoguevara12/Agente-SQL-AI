@@ -24,15 +24,15 @@
    <html data-theme="light|dark"> lo fije. */
 :root {
   color-scheme: light dark;
-  --surface: light-dark(#faf9f6, #262522);
-  --panel: light-dark(#f0eee8, #1e1d1a);
-  --raised: light-dark(#ffffff, #2f2e2a);
-  --hover: light-dark(#e7e4db, #37352f);
-  --foreground: light-dark(#2b2a27, #ebe8e1);
-  --muted: light-dark(#6b6860, #a8a499);
-  --line: light-dark(#e8e5dc, #383631);
-  --axis: light-dark(#d6d2c6, #4a4841);
-  --edge: light-dark(#a09b8e, #79756a);
+  --surface: light-dark(#faf9f6, #161616);
+  --panel: light-dark(#f0eee8, #1a1b1d);
+  --raised: light-dark(#ffffff, #1f2023);
+  --hover: light-dark(#e7e4db, #2c2e32);
+  --foreground: light-dark(#2b2a27, #ececea);
+  --muted: light-dark(#6b6860, #a3a5aa);
+  --line: light-dark(#e8e5dc, #2d2f34);
+  --axis: light-dark(#d6d2c6, #41444b);
+  --edge: light-dark(#a09b8e, #72757d);
   /* Con texto blanco encima. Para líneas y contornos va --accent-line. */
   --accent: #3f74c8;
   --accent-hover: #3564b0;
@@ -41,22 +41,35 @@
   --danger: light-dark(#a8322d, #ee938c);
   --shadow: light-dark(rgb(60 50 30 / 0.06), rgb(0 0 0 / 0.25));
 
-  --code: light-dark(#f5f3ee, #2c2b27);
+  --code: light-dark(#f5f3ee, #1a1b1d);
   --code-keyword: light-dark(#3564b0, #8fb4ee);
   --code-string: light-dark(#4d6b35, #a9c48c);
   --code-number: light-dark(#8a5a12, #dcb571);
   --code-function: light-dark(#75539c, #c3a6e6);
-  --code-comment: light-dark(#6b6860, #a8a499);
+  --code-comment: light-dark(#6b6860, #a3a5aa);
 
-  /* Paleta de series: el orden está validado para daltonismo, no lo cambies */
-  --series-1: light-dark(#3f74b5, #5c8cc6);
-  --series-2: light-dark(#dd8458, #da8150);
-  --series-3: light-dark(#05836a, #08866c);
-  --series-4: light-dark(#bd8c28, #bd8d2c);
-  --series-5: light-dark(#d488a9, #d8789f);
-  --series-6: light-dark(#3a7a3c, #3d8a42);
-  --series-7: light-dark(#7d6bc0, #9687d6);
-  --series-8: light-dark(#cf6565, #d06464);
+  /* Paleta de series: el orden está validado para daltonismo y contraste, no lo cambies.
+     Las dos últimas, en oscuro, dependen también de la leyenda. */
+  --series-1: light-dark(#2f6fdb, #3b82f6);
+  --series-2: light-dark(#b98900, #c29200);
+  --series-3: light-dark(#0f9488, #14a394);
+  --series-4: light-dark(#e0574a, #ef6a5a);
+  --series-5: light-dark(#7c5ce0, #9373ee);
+  --series-6: light-dark(#46812a, #5f9e3a);
+  --series-7: light-dark(#d0559c, #c9589a);
+  --series-8: light-dark(#1f8fc0, #2a93c4);
+  /* Texto sobre cada parte de la dona */
+  --series-ink-1: light-dark(#ffffff, #141414);
+  --series-ink-2: light-dark(#141414, #141414);
+  --series-ink-3: light-dark(#141414, #141414);
+  --series-ink-4: light-dark(#141414, #141414);
+  --series-ink-5: light-dark(#ffffff, #141414);
+  --series-ink-6: light-dark(#ffffff, #141414);
+
+  /* Estados y variaciones */
+  --good: light-dark(#1b7037, #6fce8f);
+  --bad: light-dark(#b3342c, #f28b82);
+  --wait: light-dark(#7d5a00, #e6bf4c);
 }
 
 :root[data-theme="light"] {
@@ -79,6 +92,8 @@
   --color-accent: var(--accent);
   --color-accent-line: var(--accent-line);
   --color-danger: var(--danger);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
   --color-code: var(--code);
   --shadow-soft: 0 1px 2px var(--shadow), 0 4px 16px var(--shadow);
   --font-sans: var(--font-inter);
@@ -147,6 +162,25 @@ body {
   .card {
     @apply rounded-2xl border border-line bg-raised shadow-soft;
   }
+  .card-label {
+    @apply text-[0.6875rem] font-medium uppercase tracking-wider text-muted;
+  }
+  .status {
+    @apply inline-block whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium;
+    background: color-mix(in srgb, currentColor 14%, transparent);
+  }
+  .status-good {
+    color: var(--good);
+  }
+  .status-wait {
+    color: var(--wait);
+  }
+  .status-bad {
+    color: var(--bad);
+  }
+  .status-neutral {
+    color: var(--muted);
+  }
   .link {
     @apply underline decoration-axis underline-offset-4 transition-colors duration-150 hover:decoration-accent-line;
   }
@@ -162,13 +196,13 @@ body {
     @apply sticky top-0 z-10 bg-raised text-muted shadow-[0_1px_0_var(--axis)];
   }
   .data-table th {
-    @apply px-4 py-2.5 text-xs font-medium;
+    @apply px-5 py-2.5 text-xs font-medium;
   }
   .data-table td {
-    @apply px-4 py-2.5;
+    @apply px-5 py-2.5;
   }
   .data-table tbody tr {
-    @apply border-t border-line transition-colors duration-100 hover:bg-surface;
+    @apply border-t border-line transition-colors duration-100 hover:bg-hover/50;
   }
 
   .sql-text {

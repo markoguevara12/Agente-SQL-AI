@@ -44,6 +44,18 @@ export type Cell = string | number | boolean | null;
 /** Lo decide el backend, que conoce el tipo de cada columna. */
 export type ColumnFormat = "text" | "label" | "percent" | "money" | "integer" | "decimal";
 
+/** Cifra clave, ya con su formato. */
+export type Kpi = {
+  label: string;
+  text: string;
+  /** La cifra sin formato, para abreviarla donde no entra. */
+  value: number | null;
+  detail: string | null;
+  /** `good` dice si el cambio conviene: que suba un costo, no. */
+  trend: { direction: "up" | "down" | "flat"; good: boolean | null } | null;
+  spark: number[];
+};
+
 export type QueryResult = {
   sql: string;
   columns: string[];
@@ -57,6 +69,12 @@ export type QueryResult = {
   currency: string | null;
   /** La respuesta en una frase. */
   summary: string;
+  /** Por columna: si sus valores se pueden sumar. */
+  additive: boolean[];
+  /** Las filas son todas las partes del total: ningún tope dejó otras afuera. */
+  complete: boolean;
+  /** Por columna, las cifras clave de esa medida. */
+  kpis: Kpi[][];
 };
 
 export type TableSchema = {

@@ -1,9 +1,7 @@
 "use client";
 
-import { Download } from "lucide-react";
 import { Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { askQuestion, executeSql, QueryError } from "@/lib/client";
-import { downloadCsv } from "@/lib/csv";
 import { chatHandoff, type ChatRequest } from "@/lib/handoff";
 import { addToHistory } from "@/lib/history";
 import type { Database, QueryResult, RuleProposal } from "@/lib/types";
@@ -11,8 +9,7 @@ import AvatarPixel from "./avatar-pixel";
 import { DatabaseSelect } from "./database-select";
 import { PlanPanel } from "./plan-panel";
 import { QuestionBox } from "./question-box";
-import { ResultChart } from "./result-chart";
-import { ResultTable } from "./result-table";
+import { isSingleFigure, ResultView } from "./result-view";
 import { RuleProposalView } from "./rule-proposal";
 import { SqlEditor } from "./sql-editor";
 
@@ -61,7 +58,10 @@ function TurnView({
         {turn.error && <p className="prose-answer text-danger">{turn.error}</p>}
         {result && !turn.busy && (
           <>
-            <p className="prose-answer text-balance">{result.summary}</p>
+            {/* Una sola cifra ya se lee en su tarjeta: la frase queda para el lector de pantalla */}
+            <p className={isSingleFigure(result) ? "sr-only" : "prose-answer text-pretty"}>
+              {result.summary}
+            </p>
             <p className="mt-1 text-sm text-muted">{describeResult(result)}</p>
           </>
         )}
@@ -70,35 +70,27 @@ function TurnView({
       {turn.proposal && <RuleProposalView proposal={turn.proposal} />}
 
       {result && result.rows.length > 0 && (
-        <div className={turn.busy ? "opacity-50" : ""}>
-          <ResultChart result={result} />
-          <div className="mt-3">
-            <ResultTable result={result} />
-          </div>
-          <button
-            type="button"
-            onClick={() => downloadCsv(result.columns, result.rows)}
-            className="button-quiet mt-3"
-          >
-            <Download aria-hidden size={16} strokeWidth={1.75} />
-            Exportar a CSV
-          </button>
+        <div className={`mt-5 ${turn.busy ? "opacity-50" : ""}`}>
+          {/* La clave vuelve al gráfico automático con cada consulta nueva */}
+          <ResultView key={result.sql} result={result} />
         </div>
       )}
 
-      {turn.sql && (
-        // La clave reinicia el editor cuando cambia el SQL ejecutado
-        <SqlEditor
-          key={turn.sql}
-          sql={turn.sql}
-          busy={turn.busy}
-          defaultOpen={turn.error !== null}
-          onRun={onRun}
-        />
-      )}
-      {canAnalyze && turn.sql && result && !turn.busy && (
-        <PlanPanel key={`plan ${turn.sql}`} sql={turn.sql} question={turn.question} />
-      )}
+      <div className="mt-3 flex flex-wrap items-baseline gap-x-4 [&>details[open]]:basis-full [&>section:has(h3)]:basis-full">
+        {turn.sql && (
+          // La clave reinicia el editor cuando cambia el SQL ejecutado
+          <SqlEditor
+            key={turn.sql}
+            sql={turn.sql}
+            busy={turn.busy}
+            defaultOpen={turn.error !== null}
+            onRun={onRun}
+          />
+        )}
+        {canAnalyze && turn.sql && result && !turn.busy && (
+          <PlanPanel key={`plan ${turn.sql}`} sql={turn.sql} question={turn.question} />
+        )}
+      </div>
     </article>
   );
 }
@@ -255,7 +247,7 @@ export function Chat({
   return (
     <main className="h-full overflow-y-auto">
       <div
-        className={`mx-auto flex min-h-full w-full max-w-3xl flex-col px-4 ${started ? "" : "justify-center py-16"}`}
+        className={`mx-auto flex min-h-full w-full flex-col px-4 ${started ? "max-w-[1132px]" : "max-w-3xl justify-center py-16"}`}
       >
         {started ? (
           <div className="flex-1 pb-28 pt-16 lg:pt-10">
@@ -284,31 +276,36 @@ export function Chat({
           </div>
         )}
 
-        <div ref={boxRef} className={started ? "sticky bottom-0 z-10 pb-3" : ""}>
+        <div className={started ? "sticky bottom-0 z-10 pb-3" : ""}>
           {started && (
             <>
               {/* Tapa lo que pasa por debajo, desde donde terminan las esquinas de la caja */}
-              <div aria-hidden className="absolute inset-x-0 bottom-0 top-6 -z-10 bg-surface" />
+              <div aria-hidden className="absolute -inset-x-4 bottom-0 top-6 -z-10 bg-surface" />
               {/* La respuesta se desvanece antes de llegar al avatar */}
               <div
                 aria-hidden
-                className="pointer-events-none absolute inset-x-0 bottom-full -z-10 -mb-6 h-34 bg-linear-to-t from-surface from-65% to-transparent"
+                className="pointer-events-none absolute -inset-x-4 bottom-full -z-10 -mb-6 h-34 bg-linear-to-t from-surface from-65% to-transparent"
               />
-              <div className="pointer-events-none absolute bottom-full left-3 -mb-px">{avatar}</div>
             </>
           )}
-          <QuestionBox
-            value={question}
-            busy={busy}
-            large={!started}
-            examples={examples ?? []}
-            onChange={setQuestion}
-            onAsk={ask}
-          />
-          <div className="mt-1.5 flex min-h-8 px-2">
-            <Suspense>
-              <DatabaseSelect />
-            </Suspense>
+          {/* Las respuestas usan todo el ancho; la caja no */}
+          <div ref={boxRef} className="relative mx-auto max-w-3xl">
+            {started && (
+              <div className="pointer-events-none absolute bottom-full left-3 -mb-px">{avatar}</div>
+            )}
+            <QuestionBox
+              value={question}
+              busy={busy}
+              large={!started}
+              examples={examples ?? []}
+              onChange={setQuestion}
+              onAsk={ask}
+            />
+            <div className="mt-1.5 flex min-h-8 px-2">
+              <Suspense>
+                <DatabaseSelect />
+              </Suspense>
+            </div>
           </div>
         </div>
 

@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from typing import Annotated, Any, TypeVar
+from typing import Annotated, Any, Literal, TypeVar
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, StringConstraints
@@ -15,9 +15,11 @@ from app.api.errors import http_error
 from app.api.rules import ReglasDep, RuleBook, a_libro
 from app.api.status import BaseDep, sin_conexion
 from app.config import get_settings
+from app.db.bases import Perfil
 from app.db.descripciones import DescripcionesInvalidas
 from app.db.engine import get_app_engine
 from app.db.executor import Resultado
+from app.db.motores import MOTORES
 from app.db.reglas import ReglaNueva
 from app.security.audit import Auditor, ErrorAuditoria, crear_auditor
 from app.security.validator import SQLNoPermitido
@@ -50,6 +52,20 @@ class ExecuteRequest(BaseModel):
     question: Question | None = None
 
 
+class KpiTrend(BaseModel):
+    direction: Literal["up", "down", "flat"]
+    good: bool | None
+
+
+class Kpi(BaseModel):
+    label: str
+    text: str
+    value: float | None
+    detail: str | None
+    trend: KpiTrend | None
+    spark: list[float]
+
+
 class QueryResponse(BaseModel):
     sql: str
     columns: list[str]
@@ -60,6 +76,9 @@ class QueryResponse(BaseModel):
     formats: list[Formato]
     currency: str | None  # símbolo para las columnas de dinero
     summary: str
+    additive: list[bool]  # columnas cuyos valores se pueden sumar
+    complete: bool  # las filas son todas las partes del total
+    kpis: list[list[Kpi]]  # por columna
 
 
 class RuleDraft(BaseModel):
@@ -97,8 +116,8 @@ class PlanResponse(BaseModel):
     can_propose: bool
 
 
-def a_respuesta(sql: str, resultado: Resultado, moneda: str | None) -> QueryResponse:
-    presentacion = presentar(resultado, moneda)
+def a_respuesta(sql: str, resultado: Resultado, perfil: Perfil) -> QueryResponse:
+    presentacion = presentar(resultado, perfil.moneda, sql, MOTORES[perfil.motor].dialecto)
     return QueryResponse(
         sql=sql,
         columns=resultado.columnas,
@@ -109,6 +128,12 @@ def a_respuesta(sql: str, resultado: Resultado, moneda: str | None) -> QueryResp
         formats=presentacion.formatos,
         currency=presentacion.simbolo,
         summary=presentacion.resumen,
+        additive=presentacion.sumables,
+        complete=presentacion.completo,
+        kpis=[[Kpi(label=t.etiqueta, text=t.texto, value=t.valor, detail=t.detalle, spark=t.serie,
+                   trend=t.variacion and KpiTrend(direction=t.variacion.sentido,
+                                                  good=t.variacion.buena))
+               for t in tarjetas] for tarjetas in presentacion.tarjetas],
     )
 
 
@@ -143,7 +168,7 @@ def ask(
             rule=RuleDraft(type=respuesta.tipo, value=respuesta.valor, group=respuesta.grupo,
                            code=respuesta.codigo, patterns=respuesta.patrones),
             book=a_libro(reglas))
-    return a_respuesta(respuesta.sql, respuesta.resultado, base.perfil.moneda)
+    return a_respuesta(respuesta.sql, respuesta.resultado, base.perfil)
 
 
 @router.post("/execute")
@@ -151,7 +176,7 @@ def execute(body: ExecuteRequest, base: BaseDep, auditar: AuditorDep) -> QueryRe
     """Corre SQL editado por el usuario. No usa la IA."""
     respuesta = traducir_errores(
         lambda: ejecutar_editado(body.sql, body.question, base, auditar))
-    return a_respuesta(respuesta.sql, respuesta.resultado, base.perfil.moneda)
+    return a_respuesta(respuesta.sql, respuesta.resultado, base.perfil)
 
 
 @router.post("/plan")

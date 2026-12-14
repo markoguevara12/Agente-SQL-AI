@@ -1,41 +1,91 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { buildChart, measureColumns } from "./chart.ts";
+import { buildCharts, measureOptions } from "./chart.ts";
 import { toCsv } from "./csv.ts";
 import { formatCell, formatCompact, formatPeriod } from "./format.ts";
+import { statusTone } from "./status.ts";
+import type { Cell, ColumnFormat } from "./types.ts";
 
-test("una serie por mes es una línea en orden cronológico", () => {
-  const chart = buildChart(["mes", "total"], [["2026-02", 5], ["2026-01", 3]], 1);
-  assert.equal(chart?.kind, "line");
-  assert.deepEqual(chart?.points, [{ label: "2026-01", s0: 3 }, { label: "2026-02", s0: 5 }]);
+type Options = { additive?: boolean; complete?: boolean };
+
+/** Cada columna se describe como «nombre:formato». */
+function data(columns: string[], rows: Cell[][], { additive = true, complete = true }: Options = {}) {
+  const names = columns.map((column) => column.split(":")[0]);
+  const formats = columns.map((column) => (column.split(":")[1] ?? "text") as ColumnFormat);
+  return {
+    columns: names,
+    titles: names,
+    rows,
+    formats,
+    additive: formats.map((format) => additive && (format === "money" || format === "integer")),
+    complete,
+  };
+}
+const kinds = (result: ReturnType<typeof data>) =>
+  buildCharts(result, measureOptions(result)[0]?.columns ?? []).map((chart) => chart.kind);
+const many = (count: number, name = "c") =>
+  Array.from({ length: count }, (_, i): Cell[] => [`${name}${i}`, i + 1]);
+
+test("fechas: área con una medida, líneas con varias, en orden cronológico", () => {
+  const one = data(["mes", "total:money"], [["2026-02", 5], ["2026-01", 3]]);
+  assert.deepEqual(kinds(one), ["area", "columns"]);
+  assert.deepEqual(buildCharts(one, [1])[0].points, [
+    { label: "2026-01", s0: 3 },
+    { label: "2026-02", s0: 5 },
+  ]);
+  const two = data(["mes", "ventas:money", "costo:money"], [["2026-01", 3, 1], ["2026-02", 5, 2]]);
+  assert.deepEqual(kinds(two), ["line", "columns"]);
+  assert.equal(kinds(data(["anio:label", "n:integer"], [[2025, 1], [2026, 2]]))[0], "area");
 });
 
-test("mes y provincia son varias líneas", () => {
+test("mes y provincia son varias líneas, o barras apiladas", () => {
   const rows = [["2026-01", "Limón", 1], ["2026-01", "Heredia", 2], ["2026-02", "Limón", 3]];
-  const chart = buildChart(["mes", "provincia", "total"], rows, 2);
-  assert.deepEqual(chart?.series, ["Heredia", "Limón"]);
-  assert.deepEqual(chart?.points[0], { label: "2026-01", s1: 1, s0: 2 });
+  const result = data(["mes", "provincia", "total:integer"], rows);
+  assert.deepEqual(kinds(result), ["line", "columns", "stacked"]);
+  const [chart] = buildCharts(result, [2]);
+  assert.deepEqual(chart.series, ["Heredia", "Limón"]);
+  assert.deepEqual(chart.points[0], { label: "2026-01", s1: 1, s0: 2 });
 });
 
-test("categorías son barras en el orden del resultado", () => {
-  const chart = buildChart(["sucursal", "vendedor", "ticket"], [["A", "X", 1], ["B", "Y", 2]], 2);
-  assert.equal(chart?.kind, "bar");
-  assert.deepEqual(chart?.points.map((p) => p.label), ["A · X", "B · Y"]);
+test("dona solo si las categorías son las partes de un total", () => {
+  const columns = ["provincia", "ventas:money"];
+  const donut = (rows: Cell[][], options?: Options) =>
+    kinds(data(columns, rows, options)).includes("donut");
+  assert.equal(kinds(data(columns, many(6)))[0], "donut");
+  assert.equal(donut(many(7)), false);
+  assert.equal(donut([["A", 5], ["B", -1]]), false);
+  assert.equal(donut(many(5), { complete: false }), false); // un «top 5»
+  assert.equal(donut(many(5), { additive: false }), false); // promedios
+  assert.equal(kinds(data(["provincia", "margen:percent"], many(3)))[0], "bars");
+});
+
+test("barras de mayor a menor, con los vacíos al final", () => {
+  const result = data(["sucursal", "vendedor", "n:integer"], [["A", "X", 1], ["B", "Y", null], ["C", "Z", 2]]);
+  const [chart] = buildCharts(result, [2]);
+  assert.equal(chart.kind, "bars");
+  assert.deepEqual(chart.points.map((p) => p.label), ["C · Z", "A · X", "B · Y"]);
+});
+
+test("varias medidas van juntas solo si comparten unidad, y no se apilan", () => {
+  const columns = ["producto", "precio:money", "costo:money", "unidades:integer"];
+  const result = data(columns, [["A", 10, 5, 3], ["B", 20, 8, 1]]);
+  assert.deepEqual(measureOptions(result).map((option) => option.columns), [[1, 2], [1], [2], [3]]);
+  assert.deepEqual(kinds(result), ["bars", "columns"]);
 });
 
 test("no grafica lo que se lee mejor en la tabla", () => {
-  assert.equal(buildChart(["total"], [[7]], 0), null);
-  const many = Array.from({ length: 31 }, (_, i) => [`c${i}`, i]);
-  assert.equal(buildChart(["cliente", "n"], many, 1), null);
-  assert.equal(buildChart(["producto", "n"], [["A", 1], ["A", 2]], 1), null);
-  const provinces = Array.from({ length: 9 }, (_, i) => ["2026-01", `p${i}`, i]);
-  assert.notEqual(buildChart(["mes", "p", "n"], provinces, 2)?.kind, "line");
+  assert.deepEqual(kinds(data(["total:integer"], [[7]])), []);
+  assert.deepEqual(kinds(data(["cliente", "n:integer"], many(31))), []);
+  assert.deepEqual(kinds(data(["producto", "n:integer"], [["A", 1], ["A", 2]])), []);
+  const invoices = [[1, "2026-10-01", 5], [2, "2026-10-02", 6]];
+  assert.deepEqual(kinds(data(["id:label", "fecha", "total:money"], invoices)), []);
+  assert.deepEqual(kinds(data(["id:label", "nombre"], [[1, "A"], [2, "B"]])), []);
 });
 
-test("ids y años no son medidas", () => {
-  assert.deepEqual(measureColumns(["id", "anio", "cliente_id", "total"], [[1, 2026, 3, 4]]), [3]);
-  assert.equal(buildChart(["anio", "total"], [[2025, 1], [2026, 2]], 1)?.kind, "line");
+test("estados", () => {
+  const tones = ["Pagada", "pendiente", "ANULADA", "inactivo", "Activo", "xyz"].map(statusTone);
+  assert.deepEqual(tones, ["good", "wait", "bad", "bad", "good", "neutral"]);
 });
 
 test("CSV: comillas, decimales, tildes y fórmulas", () => {
