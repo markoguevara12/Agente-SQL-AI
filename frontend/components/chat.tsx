@@ -16,13 +16,8 @@ import { ResultTable } from "./result-table";
 import { RuleProposalView } from "./rule-proposal";
 import { SqlEditor } from "./sql-editor";
 
-const EXAMPLES = [
-  "¿Cuánto se vendió por mes en los últimos dos años?",
-  "¿Cuáles son los 10 productos con más margen en Guanacaste?",
-  "¿Qué vendedor tiene el ticket promedio más alto por sucursal?",
-  "¿Qué productos están por debajo del inventario mínimo?",
-  "¿Qué porcentaje de pagos se hace por SINPE en cada provincia?",
-];
+/** Cuántas se muestran en el inicio. Las demás solo rotan en la caja. */
+const SUGGESTIONS = 5;
 
 /** Cuánto dura el festejo del avatar al llegar una respuesta. */
 const DONE_MS = 2200;
@@ -132,10 +127,18 @@ function useGlide(started: boolean) {
   return [box, avatar, remember] as const;
 }
 
-export function Chat({ database }: { database: Database | null }) {
+export function Chat({
+  database,
+  examples: loadingExamples,
+}: {
+  database: Database | null;
+  /** Preguntas propuestas por la IA para esta base. Vacío si no se pudieron generar. */
+  examples: Promise<string[]>;
+}) {
   const databaseName = database?.name ?? "";
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
+  const [examples, setExamples] = useState<string[] | null>(null); // null: todavía no llegaron
   const [celebrating, setCelebrating] = useState(false);
   const nextId = useRef(1);
   /** Cambia con «Nueva pregunta»: lo que responda tarde es de una conversación cerrada. */
@@ -148,6 +151,17 @@ export function Chat({ database }: { database: Database | null }) {
   useEffect(() => {
     if (turns.length > 0) lastTurn.current?.scrollIntoView({ block: "start" });
   }, [turns.length]);
+
+  useEffect(() => {
+    let current = true;
+    loadingExamples.then(
+      (questions) => current && setExamples(questions),
+      () => current && setExamples([]),
+    );
+    return () => {
+      current = false;
+    };
+  }, [loadingExamples]);
 
   useEffect(() => {
     if (!celebrating) return;
@@ -283,6 +297,7 @@ export function Chat({ database }: { database: Database | null }) {
             value={question}
             busy={busy}
             large={!started}
+            examples={examples ?? []}
             onChange={setQuestion}
             onAsk={ask}
           />
@@ -295,13 +310,16 @@ export function Chat({ database }: { database: Database | null }) {
 
         {!started && (
           <section aria-label="Preguntas sugeridas" className="appear mt-8">
-            <ul className="flex flex-wrap justify-center gap-2">
-              {EXAMPLES.map((example) => (
+            {/* Mientras llegan se reserva su lugar, para que la caja no salte */}
+            <ul
+              className={`flex flex-wrap content-start justify-center gap-2 ${examples ? "" : "min-h-53"}`}
+            >
+              {examples?.slice(0, SUGGESTIONS).map((example) => (
                 <li key={example}>
                   <button
                     type="button"
                     onClick={() => ask(example)}
-                    className="button-quiet rounded-2xl px-4 py-2 text-left"
+                    className="button-quiet appear rounded-2xl px-4 py-2 text-left"
                   >
                     {example}
                   </button>
@@ -309,8 +327,7 @@ export function Chat({ database }: { database: Database | null }) {
               ))}
             </ul>
             <p className="mt-5 text-center text-sm text-muted text-balance">
-              También podés enseñarle tus criterios: «para bebidas, avisame cuando queden menos de
-              20».
+              También podés enseñarle tus criterios: dictáselos acá o cargalos en Reglas.
             </p>
           </section>
         )}

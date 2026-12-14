@@ -19,10 +19,10 @@ export async function readDatabases() {
   return { databases, current: current ?? null };
 }
 
-export async function readBackend<T>(path: string): Promise<T | null> {
+export async function readBackend<T>(path: string, timeout = 10_000): Promise<T | null> {
   const url = `${API_URL}${await withDatabase(path)}`;
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    const response = await fetch(url, { signal: AbortSignal.timeout(timeout) });
     return response.ok ? await response.json() : null;
   } catch {
     return null;

@@ -1,12 +1,27 @@
 "use client";
 
 import { ArrowUp } from "lucide-react";
-import type { FormEvent, KeyboardEvent } from "react";
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
+
+const ROTATE_MS = 5000;
+
+/** Una pregunta de ejemplo distinta cada tanto, mientras la caja está vacía. */
+function usePlaceholder(examples: string[], paused: boolean) {
+  const [turn, setTurn] = useState(0);
+  const still = paused || examples.length < 2;
+  useEffect(() => {
+    if (still || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = setInterval(() => setTurn((current) => current + 1), ROTATE_MS);
+    return () => clearInterval(timer);
+  }, [still]);
+  return examples[turn % examples.length] ?? "Preguntale algo a tu base…";
+}
 
 export function QuestionBox({
   value,
   busy,
   large,
+  examples,
   onChange,
   onAsk,
 }: {
@@ -14,9 +29,11 @@ export function QuestionBox({
   busy: boolean;
   /** Dos líneas de alto, para la pantalla de inicio. */
   large: boolean;
+  examples: string[];
   onChange: (value: string) => void;
   onAsk: (question: string) => void;
 }) {
+  const placeholder = usePlaceholder(examples, value !== "");
   const text = value.trim();
   const canAsk = !busy && text.length >= 3;
 
@@ -44,7 +61,7 @@ export function QuestionBox({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={handleKeyDown}
-        placeholder="¿Cuánto se vendió en Heredia este año?"
+        placeholder={placeholder}
         className={`field-sizing-content max-h-48 min-w-0 flex-1 resize-none bg-transparent py-2 outline-none ${large ? "min-h-22" : "min-h-10"}`}
       />
       <button

@@ -17,3 +17,6 @@ node_modules/
 .vscode/
 .idea/
 Thumbs.db
+
+# Capturas de referencia: muestran datos personales
+docs/assets/referencias/
