@@ -2,12 +2,15 @@
 
 import { useState } from "react";
 import { buildCharts, measureOptions, type ChartKind } from "@/lib/chart";
+import { tableWidth } from "@/lib/table-layout";
 import type { QueryResult } from "@/lib/types";
 import { KpiCards } from "./kpi-cards";
 import { ResultChart } from "./result-chart";
 import { ResultTable } from "./result-table";
 
 const SHORT_ROWS = 8;
+const SHORT_COLUMNS = 4;
+const HALF = 430; // px: menos de la mitad de los 900 desde los que van lado a lado
 
 /** Una fila en la que todo lo que hay ya está en las tarjetas. */
 export function isSingleFigure({ rows, kpis, formats }: QueryResult) {
@@ -22,7 +25,11 @@ export function ResultView({ result }: { result: QueryResult }) {
 
   if (isSingleFigure(result)) {
     const kpis = result.kpis.flat();
-    return <KpiCards kpis={kpis} currency={result.currency} large={kpis.length === 1} />;
+    return (
+      <div className="@container">
+        <KpiCards kpis={kpis} currency={result.currency} large={kpis.length === 1} />
+      </div>
+    );
   }
 
   const measure = options[selected] ?? options[0];
@@ -33,19 +40,22 @@ export function ResultView({ result }: { result: QueryResult }) {
   const kpis = result.kpis[column] ?? [];
   const severalMeasures = result.kpis.filter((cards) => cards.length > 0).length > 1;
 
+  // Ante la duda, la tabla va abajo, a todo el ancho
   const sideBySide =
     chart !== undefined &&
     !chart.periods &&
     result.rows.length <= SHORT_ROWS &&
-    result.columns.length <= 3;
+    result.columns.length <= SHORT_COLUMNS &&
+    tableWidth(result) <= HALF;
   return (
-    <div className="space-y-4">
+    <div className="@container space-y-4">
       {severalMeasures && kpis.length > 0 && (
         <p className="card-label">{result.titles[column]}</p>
       )}
       <KpiCards kpis={kpis} format={result.formats[column]} currency={result.currency} />
       <div
-        className={`grid gap-4 ${sideBySide ? "xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : ""}`}
+        // La tabla toma todo el ancho que pide y el gráfico se queda con el resto
+        className={`grid grid-cols-[minmax(0,1fr)] gap-4 ${sideBySide ? "@min-[900px]:grid-cols-[minmax(0,1fr)_minmax(40%,max-content)]" : ""}`}
       >
         {chart && (
           <ResultChart

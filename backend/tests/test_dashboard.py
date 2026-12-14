@@ -122,6 +122,9 @@ def test_un_listado_con_muchas_medidas_no_lleva_tarjetas():
 def test_un_listado_de_facturas_no_lleva_tarjetas():
     filas = [[1, "2026-10-01", 5], [2, "2026-10-01", 6]]
     assert not any(leer(["id", "fecha", "total"], filas).tarjetas)
+    columnas = ["fecha", "cliente", "vendedor", "sucursal", "estado", "total"]
+    filas = [["2026-10-01", "A", "B", "C", "pagada", 5], ["2026-10-02", "D", "E", "F", "pagada", 6]]
+    assert not any(leer(columnas, filas).tarjetas)
 
 
 def test_top_de_sql_server():

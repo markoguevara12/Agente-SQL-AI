@@ -39,6 +39,7 @@
   --accent-line: light-dark(#3f74c8, #7ba6ea);
   --on-accent: #ffffff;
   --danger: light-dark(#a8322d, #ee938c);
+  --edge-shadow: light-dark(rgb(60 50 30 / 0.16), rgb(0 0 0 / 0.55));
   --shadow: light-dark(rgb(60 50 30 / 0.06), rgb(0 0 0 / 0.25));
 
   --code: light-dark(#f5f3ee, #1a1b1d);
@@ -203,6 +204,27 @@ body {
   }
   .data-table tbody tr {
     @apply border-t border-line transition-colors duration-100 hover:bg-hover/50;
+  }
+
+  /* Resultado de una consulta: crece hacia abajo y, si no entra a lo ancho, se desliza */
+  .result-table thead {
+    @apply static;
+  }
+  .result-table :is(th, td) {
+    @apply px-3 first:pl-5 last:pr-5;
+  }
+  .result-table tr {
+    background: var(--raised);
+  }
+  .result-table tbody tr:hover {
+    background: color-mix(in srgb, var(--hover) 50%, var(--raised));
+  }
+  .result-table[data-scrolls] :is(th, td):first-child {
+    @apply sticky left-0 z-10 pr-4;
+    background: inherit;
+  }
+  .result-table[data-scrolled] :is(th, td):first-child {
+    box-shadow: 8px 0 12px -8px var(--edge-shadow);
   }
 
   .sql-text {

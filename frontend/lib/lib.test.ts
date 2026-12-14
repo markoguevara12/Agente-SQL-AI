@@ -5,6 +5,7 @@ import { buildCharts, measureOptions } from "./chart.ts";
 import { toCsv } from "./csv.ts";
 import { formatCell, formatCompact, formatPeriod } from "./format.ts";
 import { statusTone } from "./status.ts";
+import { layoutColumns, tableWidth } from "./table-layout.ts";
 import type { Cell, ColumnFormat } from "./types.ts";
 
 type Options = { additive?: boolean; complete?: boolean };
@@ -80,7 +81,23 @@ test("no grafica lo que se lee mejor en la tabla", () => {
   assert.deepEqual(kinds(data(["producto", "n:integer"], [["A", 1], ["A", 2]])), []);
   const invoices = [[1, "2026-10-01", 5], [2, "2026-10-02", 6]];
   assert.deepEqual(kinds(data(["id:label", "fecha", "total:money"], invoices)), []);
+  const sales = ["fecha", "cliente", "vendedor", "sucursal", "estado", "total:money"];
+  const rows = [["2026-10-01", "A", "B", "C", "x", 5], ["2026-10-02", "D", "E", "F", "x", 6]];
+  assert.deepEqual(kinds(data(sales, rows)), []);
   assert.deepEqual(kinds(data(["id:label", "nombre"], [[1, "A"], [2, "B"]])), []);
+});
+
+test("la tabla mide su ancho: los textos se parten y las cifras, fechas y estados no", () => {
+  const columns = ["fecha", "cliente", "estado", "total:money"];
+  const rows = [["2026-12-11T17:59:54", "Súper Santa Elena de Barrantes", "completada", 34505]];
+  const result = { ...data(columns, rows), currency: "₡" };
+  const [date, client, state, total] = layoutColumns(result);
+  assert.deepEqual([date, client, state, total].map((c) => c.wraps), [false, true, false, false]);
+  assert.ok(client.minWidth < client.fullWidth / 2);
+  assert.equal(client.breaksWords, false);
+  assert.ok(tableWidth(result) > 430); // no entra al lado del gráfico
+  const short = { ...data(["categoria", "ventas:money"], [["Limpieza", 5298953743.5]]), currency: "₡" };
+  assert.ok(tableWidth(short) < 430);
 });
 
 test("estados", () => {

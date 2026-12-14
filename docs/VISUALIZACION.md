@@ -50,11 +50,33 @@ El usuario puede cambiar el tipo de gráfico desde el encabezado de la tarjeta.
 - Columnas de estado (por ejemplo: pagada, pendiente, anulada) como etiquetas de color: verde, amarillo y rojo apagados, con texto legible.
 - Números alineados a la derecha con el formato de su columna.
 
-## 6. Distribución de la respuesta
+## 6. Distribución de la respuesta (sin cortar nada)
+
+Lo que se busca es el **estilo** de las tarjetas, no una cuadrícula tipo bento de alto fijo. **Ninguna tarjeta puede cortar su contenido ni tener scroll interno.**
 
 Orden dentro de cada respuesta: la pregunta como título, la frase de respuesta, la fila de tarjetas KPI, la tarjeta del gráfico y la tarjeta de la tabla. Debajo, en una fila discreta: ver y editar el SQL, analizar rendimiento y exportar.
 
-En pantallas anchas, la columna de la conversación puede crecer hasta unos 1100 px para que el dashboard respire. Cuando hay gráfico y tabla cortos, pueden ir lado a lado.
+Reglas:
+
+- **Alto automático:** las tarjetas crecen según su contenido (`height: auto`, sin `max-height` ni `overflow: auto/hidden` en las tarjetas). Solo el área del gráfico tiene un alto definido (por ejemplo, 280–320 px), porque los gráficos lo necesitan.
+- **Uno al lado del otro solo si cabe:** el gráfico y la tabla van lado a lado únicamente cuando la tabla es corta (hasta unas 8 filas y 4 columnas) y el ancho disponible de la conversación es suficiente (por ejemplo, 900 px o más, medido con container queries, no con el ancho de la ventana). Si no se cumple, la tabla pasa **abajo, a todo el ancho**, en su propia tarjeta.
+- **Columnas de la tabla:** nunca se cortan los textos con puntos suspensivos si eso esconde datos. Si la tabla tiene muchas columnas, la tarjeta va a todo el ancho y, solo como último recurso, la tabla puede tener scroll horizontal con la primera columna fija.
+- **Tablas largas:** en vez de scroll interno, se muestran las primeras 10 filas y un botón «Ver todas (N)» que expande la tarjeta hacia abajo; también se puede paginar. Exportar CSV siempre trae todo.
+- **Tarjetas KPI:** usan una cuadrícula que se adapta sola (`repeat(auto-fit, minmax(200px, 1fr))`), así pasan a la línea de abajo cuando no caben, sin achicar las cifras. Las cifras grandes no se parten en dos líneas.
+- **Dona y leyenda:** si no hay espacio para la leyenda al lado, la leyenda pasa debajo de la dona.
+- En pantallas anchas, la columna de la conversación puede crecer hasta unos 1100 px.
+
+### El ancho es lo más importante
+
+El problema principal hoy es que el contenido se corta **a lo ancho** (columnas, textos y números que no entran en la tarjeta). Reglas:
+
+- **Primero se mide, después se acomoda:** antes de poner el gráfico y la tabla lado a lado, calculá el ancho que necesita la tabla (número de columnas y largo de los textos). Si la tabla necesita más ancho que la mitad disponible, va abajo a todo el ancho. Ante la duda, abajo.
+- **Las tarjetas nunca son más angostas que su contenido:** en la grilla usá `minmax(0, 1fr)` solo junto con la regla anterior; ninguna columna de la grilla puede forzar a una tabla a encogerse hasta cortarse.
+- **Texto en celdas:** los textos largos (nombres de clientes, productos, descripciones) se parten en varias líneas dentro de la celda (`white-space: normal`, `overflow-wrap: anywhere`), no se cortan ni se esconden. Los números, montos, fechas y etiquetas de estado no se parten (`white-space: nowrap`).
+- **Muchas columnas:** si aun a todo el ancho la tabla no cabe, scroll horizontal dentro de la tabla con la primera columna fija y una sombra suave al borde que indique que hay más. Nunca corte silencioso.
+- **Gráficos:** las etiquetas largas del eje se acortan con «…» solo en el eje y se ven completas en el tooltip; si son muchas categorías o nombres largos, usar barras horizontales. Los números del eje usan la forma corta (1,2 M).
+- **Tarjetas KPI:** la cifra nunca se corta ni se parte; si no cabe, la tarjeta pasa a la fila siguiente (grilla `auto-fit`).
+- **Probalo a 1440 px, 1024 px y 375 px** con una pregunta que devuelva muchas columnas (por ejemplo, «mostrame las últimas 20 ventas con cliente, vendedor, sucursal, provincia, método de pago, total y estado»).
 
 ## Al terminar
 

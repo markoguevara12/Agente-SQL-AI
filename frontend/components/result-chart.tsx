@@ -114,7 +114,7 @@ function ChartTooltip({
             {spec.series.length > 1 && (
               <>
                 <Dot index={index} />
-                <span className="min-w-0 flex-1 truncate text-muted">{spec.series[index]}</span>
+                <span className="min-w-0 flex-1 text-muted wrap-anywhere">{spec.series[index]}</span>
               </>
             )}
             <strong className="whitespace-nowrap font-semibold">{format(entry.value)}</strong>
@@ -262,8 +262,13 @@ function BarsView({ spec, format: full, short, animated }: ViewProps) {
         <YAxis
           type="category"
           dataKey="label"
-          tickFormatter={(label) => shorten(String(label), labelLength)}
-          tick={TICK}
+          // Texto propio: el de Recharts parte los nombres largos en renglones que se pisan
+          tick={({ x, y, payload }) => (
+            <text {...TICK} x={x} y={y} dy="0.35em" textAnchor="end">
+              <title>{String(payload.value)}</title>
+              {shorten(String(payload.value), labelLength)}
+            </text>
+          )}
           tickLine={false}
           axisLine={false}
           width={axisWidth}
@@ -377,9 +382,7 @@ function DonutView({ spec, format, short, animated }: ViewProps) {
         {parts.map((part, index) => (
           <li key={part.name} className="flex items-center gap-2.5">
             <Dot index={index} />
-            <span className="min-w-0 flex-1 truncate" title={part.name}>
-              {part.name}
-            </span>
+            <span className="min-w-0 flex-1 wrap-anywhere">{part.name}</span>
             <span className="whitespace-nowrap tabular-nums text-muted">{share(part.value)}</span>
           </li>
         ))}

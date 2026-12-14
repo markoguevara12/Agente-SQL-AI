@@ -5,6 +5,7 @@ export const MAX_SERIES = 8; // tamaño de la paleta validada
 const MAX_PARTS = 6;
 const MAX_MARKS = 60; // barras en total, contando las de cada grupo
 const SHORT_LABEL = 14;
+const MAX_NAMES = 3;
 
 export type ChartKind = "area" | "line" | "donut" | "bars" | "columns" | "stacked";
 export type ChartPoint = { label: string; [series: string]: string | number | null };
@@ -55,8 +56,10 @@ function readColumns({ columns, rows, formats }: Data) {
   });
   // Los identificadores solo nombran la fila si no hay nada mejor
   const categories = names.length > 0 || periods.length > 0 ? names : ids;
-  // Con identificador y fecha, cada fila es un registro (una factura), no un resumen
-  return { measures, periods, categories, isRecords: ids.length > 0 && periods.length > 0 };
+  // Con identificador y fecha, o muchos datos de texto, cada fila es un registro (una venta
+  // con su cliente, vendedor y sucursal) y no un resumen. La misma regla está en el backend.
+  const isRecords = (ids.length > 0 && periods.length > 0) || names.length > MAX_NAMES;
+  return { measures, periods, categories, isRecords };
 }
 
 /** Lo que se puede graficar. Primero, las medidas que comparten unidad, juntas. */
@@ -68,7 +71,11 @@ export function measureOptions(data: Data): Measure[] {
     .map((format) => measures.filter((index) => data.formats[index] === format))
     .filter((group) => group.length > 1 && group.length <= MAX_SERIES)
     .map((group) => ({
-      label: group.map((index) => data.titles[index]).join(", "),
+      // Con más nombres no entra en el selector: están en la leyenda
+      label:
+        group.length === 2
+          ? group.map((index) => data.titles[index]).join(", ")
+          : `Comparar ${group.length} medidas`,
       columns: group,
     }));
   return [...groups, ...single].filter(({ columns }) => buildCharts(data, columns).length > 0);

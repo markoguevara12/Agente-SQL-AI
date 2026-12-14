@@ -34,6 +34,7 @@ DINERO = {"monto", "montos", "precio", "precios", "costo", "costos", "importe", 
 DUDOSAS = {"total", "totales", "venta", "ventas", "pago", "pagos", "valor", "compras"}
 
 SIGLAS = {"sinpe", "id", "iva", "sql"}
+MAX_TEXTOS = 3
 PROVINCIAS = {"san jose": "San José", "alajuela": "Alajuela", "cartago": "Cartago",
               "heredia": "Heredia", "guanacaste": "Guanacaste", "puntarenas": "Puntarenas",
               "limon": "Limón"}
@@ -194,8 +195,11 @@ class _Lectura:
         return ", ".join(self.valor(fila, i) for i in self.nombres[:2]) or None
 
     def tarjetas(self) -> list[list[Tarjeta]]:
-        # Con identificador y fecha, cada fila es un registro (una factura), no un resumen
-        registros = self.eje_fecha is not None and any(t.endswith("ID") for t in self.titulos)
+        # Con identificador y fecha, o muchos datos de texto, cada fila es un registro (una venta
+        # con su cliente, vendedor y sucursal) y no un resumen. La misma regla está en chart.ts
+        con_id = any(t.endswith("ID") for t in self.titulos)
+        textos = [i for i in self.nombres if i != self.eje_fecha]
+        registros = (self.eje_fecha is not None and con_id) or len(textos) > MAX_TEXTOS
         if not self.filas or registros or len(self.medidas) > MAX_MEDIDAS:
             return [[] for _ in self.columnas]
         return [self._de_columna(i) if i in self.medidas else [] for i in range(len(self.columnas))]
