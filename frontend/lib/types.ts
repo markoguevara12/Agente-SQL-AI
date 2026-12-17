@@ -1,10 +1,43 @@
+export type Engine = "postgresql" | "oracle" | "mysql" | "sqlserver";
+
 /** Base conectada, según los perfiles del backend. */
 export type Database = {
   name: string;
   label: string;
-  engine: "postgresql" | "oracle" | "mysql" | "sqlserver";
+  engine: Engine;
   /** Su perfil permite el modo administrador. */
   admin: boolean;
+};
+
+/** Perfil completo, para la pantalla Conexiones. La contraseña nunca sale del backend. */
+export type SavedConnection = Database & {
+  host: string;
+  port: number;
+  database: string;
+  schema: string | null;
+  user: string;
+  currency: string | null;
+  password_in: "env" | "encrypted";
+  active: boolean;
+  mcp: boolean;
+};
+
+export type ConnectionDraft = Pick<
+  SavedConnection,
+  "label" | "engine" | "host" | "port" | "database" | "schema" | "user" | "currency"
+> & {
+  /** Vacía al editar: se conserva la guardada. */
+  password: string;
+};
+
+export type ConnectionTest = {
+  ok: boolean;
+  message: string;
+  /** Permisos que le sobran al usuario. */
+  excess: string[];
+  /** Ejemplo para crear un usuario correcto, si el problema son los permisos. */
+  fix_sql: string | null;
+  notice: string | null;
 };
 
 export type RuleType = "stock_minimo" | "cliente_inactivo" | "venta_grande";

@@ -2,6 +2,8 @@
 
 ## Resumen
 
+En pantalla se llama **MG Assistant**.
+
 Un agente que recibe preguntas en lenguaje natural, genera el SQL, lo ejecuta y devuelve el resultado con tabla y gráfico. Funciona sobre cualquier base de datos con solo cambiar la conexión.
 
 Problema que resuelve: la gente de negocio depende de alguien técnico para cada consulta, y los DBA pierden tiempo escribiendo SQL repetitivo o revisando consultas lentas.
@@ -67,7 +69,7 @@ Regla base: la IA propone y una persona aprueba. Nada con riesgo se ejecuta sin 
 - Confirmación en modo administrador: se muestra el SQL, una explicación en español de qué hará y las tablas afectadas. Las operaciones destructivas piden escribir una confirmación.
 - Registro de auditoría: quién preguntó, qué SQL se generó, si se aprobó y el resultado. Se guarda en la base propia de la app (`agente_app`), nunca en una base conectada.
 - Base propia `agente_app` (en el mismo PostgreSQL, separada de `pura_vida`): guarda auditoría, reglas de negocio y perfiles de conexión. Las bases conectadas solo se leen.
-- Credenciales fuera del código (variables de entorno). Al modelo solo se le envía el esquema y la pregunta, nunca datos sensibles.
+- Credenciales fuera del código (variables de entorno). Las contraseñas de las bases agregadas desde la pantalla Conexiones se guardan cifradas en `agente_app`, con la llave en `.env`. Al modelo solo se le envía el esquema y la pregunta, nunca datos sensibles.
 - Protección contra prompt injection: el texto de las celdas nunca se trata como instrucciones.
 
 ## Soporte multi-base y servidor MCP
@@ -76,6 +78,11 @@ Regla base: la IA propone y una persona aprueba. Nada con riesgo se ejecuta sin 
 - Dialecto por motor: el prompt indica el motor para generar SQL correcto (FETCH FIRST en Oracle, LIMIT en PostgreSQL y MySQL, TOP en SQL Server).
 - Archivo YAML de descripciones por base para explicar tablas o columnas con nombres poco claros.
 - Perfiles de conexión: nombre, cadena de conexión, modo permitido y archivo de descripciones.
+- Pantalla Conexiones, con la clave de administrador: probar, agregar, editar, desactivar y habilitar para MCP. Decisiones:
+  - Solo se admiten usuarios de solo lectura. La prueba lee sus permisos del catálogo, sin intentar escribir; si sobran, muestra cuáles y cómo crear uno correcto.
+  - Las bases agregadas ahí son siempre de modo consulta.
+  - Se desactivan en lugar de borrarse, para conservar sus reglas.
+  - Fuera de esta máquina se exige conexión cifrada en PostgreSQL, MySQL y SQL Server. En Oracle la pantalla avisa que va sin cifrar.
 - Servidor MCP con herramientas: listar bases, ver esquema, generar SQL y ejecutar consulta, con la misma validación, usuario de solo lectura y auditoría que la web. Decisiones:
   - Cada perfil de conexión se habilita para MCP explícitamente, apagado por defecto. Al inicio, solo las cuatro bases de prueba. Habilitarlo autoriza a que los resultados lleguen al asistente conectado.
   - El modo administrador queda fuera de MCP.

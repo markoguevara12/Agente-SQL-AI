@@ -1,4 +1,6 @@
 import type {
+  ConnectionDraft,
+  ConnectionTest,
   DatabaseSchema,
   Execution,
   Explanation,
@@ -8,6 +10,7 @@ import type {
   RuleBook,
   RuleDraft,
   RuleProposal,
+  SavedConnection,
 } from "./types";
 
 export class QueryError extends Error {
@@ -20,6 +23,9 @@ export class QueryError extends Error {
     this.status = status;
   }
 }
+
+export const messageOf = (error: unknown) =>
+  error instanceof QueryError ? error.message : "Ocurrió un error inesperado.";
 
 function post<T>(path: string, body: unknown, adminKey?: string) {
   return send<T>("POST", path, body, adminKey);
@@ -118,4 +124,35 @@ export function approveProposal(
 
 export function rejectProposal(key: string, id: string) {
   return post<void>(`/api/admin/proposals/${id}/reject`, {}, key);
+}
+
+const CONNECTIONS = "/api/admin/connections";
+const connectionPath = (name: string) => `${CONNECTIONS}/${encodeURIComponent(name)}`;
+
+export function readConnections(key: string) {
+  return send<SavedConnection[]>("GET", CONNECTIONS, undefined, key);
+}
+
+/** Revisa una conexión guardada. */
+export function checkConnection(key: string, name: string) {
+  return send<ConnectionTest>("GET", `${connectionPath(name)}/status`, undefined, key);
+}
+
+/** Prueba lo escrito sin guardarlo. Con nombre, puede usar la contraseña guardada. */
+export function testConnection(key: string, connection: ConnectionDraft, name: string | null) {
+  return post<ConnectionTest>(`${CONNECTIONS}/test`, { connection, name }, key);
+}
+
+export function saveConnection(key: string, connection: ConnectionDraft, name: string | null) {
+  return name
+    ? send<SavedConnection>("PUT", connectionPath(name), connection, key)
+    : post<SavedConnection>(CONNECTIONS, connection, key);
+}
+
+export function setConnectionActive(key: string, name: string, on: boolean) {
+  return send<SavedConnection>("PUT", `${connectionPath(name)}/active`, { on }, key);
+}
+
+export function setConnectionMcp(key: string, name: string, on: boolean) {
+  return send<SavedConnection>("PUT", `${connectionPath(name)}/mcp`, { on }, key);
 }

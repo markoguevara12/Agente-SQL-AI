@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     postgres_audit_password: SecretStr
     postgres_rules_user: str
     postgres_rules_password: SecretStr
+    # Pantalla Conexiones: su usuario, y la llave que cifra las contraseñas guardadas
+    postgres_connections_user: str | None = None
+    postgres_connections_password: SecretStr | None = None
+    connections_key: SecretStr | None = None
 
     llm_provider: str
     llm_model: str

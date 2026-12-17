@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Cable,
   ChevronDown,
   Ellipsis,
   Moon,
@@ -61,9 +62,12 @@ function NavLink({
   );
 }
 
-function AdminLink() {
+function AdminLinks() {
   return useConnection().adminEnabled ? (
-    <NavLink href={ADMIN_PATH} label="Administrar" Icon={ShieldCheck} />
+    <>
+      <NavLink href="/conexiones" label="Conexiones" Icon={Cable} />
+      <NavLink href={ADMIN_PATH} label="Administrar" Icon={ShieldCheck} />
+    </>
   ) : null;
 }
 
@@ -263,7 +267,7 @@ export function Sidebar({ open }: { open: boolean }) {
         <NavLink href="/explorar" label="Explorar la base" Icon={Network} />
         <NavLink href="/reglas" label="Reglas" Icon={SlidersHorizontal} />
         <Suspense>
-          <AdminLink />
+          <AdminLinks />
         </Suspense>
       </nav>
 

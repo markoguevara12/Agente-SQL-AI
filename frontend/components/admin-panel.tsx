@@ -1,16 +1,18 @@
 "use client";
 
 import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
+import { setAdminKey, useAdminKey } from "@/lib/admin-key";
 import { describeExecution, describeImpact } from "@/lib/admin";
 import {
   approveProposal,
-  checkAdminKey,
   createProposal,
+  messageOf,
   QueryError,
   rejectProposal,
 } from "@/lib/client";
 import { proposalHandoff } from "@/lib/handoff";
 import type { Execution, Proposal } from "@/lib/types";
+import { KeyForm } from "./key-form";
 import { ResultTable } from "./result-table";
 import { SqlCode } from "./sql-code";
 import { SqlEditor } from "./sql-editor";
@@ -20,56 +22,6 @@ type Outcome = { proposal: Proposal } & (
   | { status: "rejected" }
   | { status: "failed"; message: string }
 );
-
-const messageOf = (error: unknown) =>
-  error instanceof QueryError ? error.message : "Ocurrió un error inesperado.";
-
-function KeyForm({ onUnlock }: { onUnlock: (key: string) => void }) {
-  const [key, setKey] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await checkAdminKey(key);
-      onUnlock(key);
-    } catch (failure) {
-      setError(messageOf(failure));
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form onSubmit={handleSubmit} className="card mx-auto mt-[12dvh] max-w-md p-6">
-      <label htmlFor="admin-key" className="mb-1 block font-medium">
-        Clave de administrador
-      </label>
-      <input
-        id="admin-key"
-        type="password"
-        autoComplete="off"
-        required
-        value={key}
-        onChange={(event) => setKey(event.target.value)}
-        className="field"
-      />
-      <p className="mt-1 text-sm text-muted">
-        Está en el archivo .env, en ADMIN_KEY. Se olvida al recargar la página.
-      </p>
-      {error && (
-        <p role="alert" className="mt-2 text-danger">
-          {error}
-        </p>
-      )}
-      <button type="submit" disabled={busy} className="button-primary mt-3">
-        Entrar
-      </button>
-    </form>
-  );
-}
 
 function ProposalReview({
   proposal,
@@ -194,7 +146,7 @@ function OutcomeView({ outcome }: { outcome: Outcome }) {
 }
 
 export function AdminPanel() {
-  const [key, setKey] = useState<string | null>(null);
+  const key = useAdminKey();
   const [request, setRequest] = useState("");
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [approver, setApprover] = useState("");
@@ -205,7 +157,7 @@ export function AdminPanel() {
   /** Devuelve el mensaje del error, o null si hay que volver a pedir la clave. */
   function failed(failure: unknown) {
     if (failure instanceof QueryError && failure.status === 401) {
-      setKey(null);
+      setAdminKey(null);
       return null;
     }
     return messageOf(failure);
@@ -255,7 +207,7 @@ export function AdminPanel() {
     if (key) return proposalHandoff.receive((pending) => onHandoff(pending));
   }, [key]);
 
-  if (!key) return <KeyForm onUnlock={setKey} />;
+  if (!key) return <KeyForm />;
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
