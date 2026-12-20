@@ -33,8 +33,9 @@ COMMENT ON COLUMN ejecuciones.estado IS
     'propuesta y aprobada: pasos previos en modo administrador; ejecutada: terminó bien; revertida: en la demo, se ejecutó y se deshizo; rechazada: no llegó a ejecutarse; error: falló la IA o la base';
 
 -- El SQL de cada pregunta de ejemplo: en la demo se ejecuta sin llamar a la IA
-ALTER TABLE preguntas_ejemplo ADD COLUMN consultas text[]
-    CHECK (consultas IS NULL OR cardinality(consultas) = cardinality(preguntas));
+ALTER TABLE preguntas_ejemplo ADD COLUMN consultas jsonb
+    CHECK (consultas IS NULL OR (jsonb_typeof(consultas) = 'array'
+                                 AND jsonb_array_length(consultas) = cardinality(preguntas)));
 COMMENT ON COLUMN preguntas_ejemplo.consultas IS
-    'SQL validado de cada pregunta, en el mismo orden; vacío donde no hay. Se borra si cambian las preguntas';
+    'Por pregunta, en el mismo orden: null, o la lista de sus partes [{"titulo", "sql"}], validadas. Se borra si cambian las preguntas';
 SQL

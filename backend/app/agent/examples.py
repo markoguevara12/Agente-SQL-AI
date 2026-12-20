@@ -4,6 +4,7 @@ Se guardan en la base propia de la app: la IA se usa una vez por base, y de nuev
 cambia su esquema.
 """
 
+import json
 import logging
 import re
 import time
@@ -16,6 +17,7 @@ from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from sqlalchemy import Engine, text
 
 from app.agent.llm import ErrorIA, completar
+from app.agent.sql_generator import ParteSQL
 from app.config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -55,7 +57,7 @@ _fallos: dict[tuple[str, str], float] = {}
 def preguntas_de_ejemplo(app: Engine, base: str, esquema: str) -> list[str]:
     """Las guardadas. Si faltan o el esquema cambió, las genera; si la IA falla, quedan las
     que había, o ninguna."""
-    huella = sha256(esquema.encode()).hexdigest()
+    huella = huella_de(esquema)
     with _candados[base]:  # dos visitas a la vez hacen una sola llamada
         with app.connect() as conn:
             fila = conn.execute(text(
@@ -98,8 +100,9 @@ def _generar(esquema: str) -> list[str]:
     return list(dict.fromkeys(preguntas))[:CANTIDAD]  # sin repetidas
 
 
-def sql_guardado(app: Engine, base: str, pregunta: str) -> str | None:
-    """El SQL guardado de una pregunta de ejemplo, si es exactamente una de ellas."""
+
+def partes_guardadas(app: Engine, base: str, pregunta: str) -> list[ParteSQL] | None:
+    """Las consultas guardadas de una pregunta de ejemplo, si es exactamente una de ellas."""
     with app.connect() as conn:
         fila = conn.execute(text(
             "SELECT preguntas, consultas FROM preguntas_ejemplo WHERE base = :base"),
@@ -107,11 +110,27 @@ def sql_guardado(app: Engine, base: str, pregunta: str) -> str | None:
     if not fila or not fila.consultas:
         return None
     texto = " ".join(pregunta.split())
-    return next((sql for p, sql in zip(fila.preguntas, fila.consultas, strict=True)
-                 if sql and " ".join(p.split()) == texto), None)
+    for guardada, partes in zip(fila.preguntas, fila.consultas, strict=True):
+        if partes and " ".join(guardada.split()) == texto:
+            return [ParteSQL(p.get("titulo"), p["sql"]) for p in partes]
+    return None
 
 
-def guardar_consultas(app: Engine, base: str, consultas: list[str | None]) -> None:
+def guardar_consultas(
+    app: Engine, base: str, preguntas: list[str], huella: str,
+    consultas: list[list[ParteSQL] | None],
+) -> None:
+    """Las preguntas, con la huella del esquema en que se probaron y las partes de cada una."""
+    valor = json.dumps([[{"titulo": p.titulo, "sql": p.sql} for p in partes] if partes else None
+                        for partes in consultas])
     with app.begin() as conn:
-        conn.execute(text("UPDATE preguntas_ejemplo SET consultas = :c WHERE base = :base"),
-                     {"base": base, "c": consultas})
+        conn.execute(text("""
+            INSERT INTO preguntas_ejemplo (base, preguntas, esquema, consultas)
+            VALUES (:base, :preguntas, :huella, CAST(:consultas AS jsonb))
+            ON CONFLICT (base) DO UPDATE SET preguntas = excluded.preguntas,
+                esquema = excluded.esquema, consultas = excluded.consultas, creadas = now()"""),
+            {"base": base, "preguntas": preguntas, "huella": huella, "consultas": valor})
+
+
+def huella_de(esquema: str) -> str:
+    return sha256(esquema.encode()).hexdigest()

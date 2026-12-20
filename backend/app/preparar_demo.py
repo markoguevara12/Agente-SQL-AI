@@ -1,19 +1,23 @@
 """Guarda el SQL de las preguntas de ejemplo, para que la demo las responda sin llamar a la IA.
 
 Se corre una vez en local, con la configuración que apunta a la base de la demo:
-    cd backend && uv run python -m app.preparar_demo postgresql rnacentral
+    cd backend && uv run python -m app.preparar_demo postgresql
+    cd backend && uv run python -m app.preparar_demo rnacentral --preguntas ../database/demo/rnacentral.txt
 
-Gasta una o dos llamadas a la IA por pregunta. Cada SQL pasa por security/ y se ejecuta una
-vez antes de guardarlo: si falla, esa pregunta queda sin SQL y en la demo usa la IA.
+Sin --preguntas usa las que ya propuso la IA para esa base; con él, las del archivo (una por
+línea). Gasta una o dos llamadas a la IA por pregunta. Cada consulta pasa por security/ y se
+ejecuta una vez antes de guardarla: si una parte falla, esa pregunta queda sin SQL y en la demo
+usa la IA. Una pregunta puede tener varias partes (hasta cinco consultas).
 """
 
 import argparse
 import sys
+from pathlib import Path
 
-from app.agent.examples import guardar_consultas, preguntas_de_ejemplo
+from app.agent.examples import CANTIDAD, guardar_consultas, huella_de, preguntas_de_ejemplo
 from app.agent.llm import ErrorIA
-from app.agent.service import ErrorConsulta, ejecutar_guardado, generar_sin_ejecutar
-from app.agent.sql_generator import PreguntaSinRespuesta
+from app.agent.service import ErrorConsulta, Respuestas, ejecutar_guardado, generar_partes
+from app.agent.sql_generator import ParteSQL, PreguntaSinRespuesta
 from app.db import reglas as db_reglas
 from app.db.bases import abrir, listar_perfiles
 from app.db.engine import get_app_engine
@@ -22,41 +26,68 @@ from app.security.audit import crear_auditor
 from app.security.validator import SQLNoPermitido
 
 
-def preparar(nombre: str) -> int:
+def leer_preguntas(archivo: Path) -> list[str]:
+    preguntas = [linea.strip() for linea in archivo.read_text(encoding="utf-8").splitlines()
+                 if linea.strip() and not linea.startswith("#")]
+    if not 1 <= len(preguntas) <= CANTIDAD:
+        raise SystemExit(f"{archivo}: hacen falta entre 1 y {CANTIDAD} preguntas.")
+    return preguntas
+
+
+def preparar(nombre: str, propias: list[str] | None = None) -> int:
     """Devuelve cuántas preguntas quedaron con su SQL."""
     perfil = next((p for p in listar_perfiles(get_app_engine()) if p.nombre == nombre), None)
     if perfil is None:
         raise SystemExit(f"No hay una base activa llamada {nombre}.")
     base = abrir(perfil)
     reglas_engine = db_reglas.get_rules_engine()
-    preguntas = preguntas_de_ejemplo(reglas_engine, nombre, describir_esquema(leer_esquema(base)))
+    esquema = describir_esquema(leer_esquema(base))
+    preguntas = propias or preguntas_de_ejemplo(reglas_engine, nombre, esquema)
     if not preguntas:
         print(f"{nombre}: la IA no propuso preguntas; probá de nuevo en un rato.")
         return 0
     with reglas_engine.connect() as conn:
         reglas = db_reglas.leer(conn, nombre)
     auditar = crear_auditor(get_app_engine(), nombre, "web")
-    consultas: list[str | None] = []
+    consultas: list[list[ParteSQL] | None] = []
     for pregunta in preguntas:
-        try:
-            sql = generar_sin_ejecutar(pregunta, base, auditar, reglas)
-            filas = len(ejecutar_guardado(sql, pregunta, base, auditar).resultado.filas)
-        except (ErrorIA, PreguntaSinRespuesta, SQLNoPermitido, ErrorConsulta) as error:
-            print(f"  ✗ {pregunta}: {error}")
-            consultas.append(None)
-            continue
-        print(f"  ✓ {pregunta} ({filas} filas)")
-        consultas.append(sql)
-    guardar_consultas(reglas_engine, nombre, consultas)
-    return sum(sql is not None for sql in consultas)
+        consultas.append(_probar(pregunta, base, auditar, reglas))
+    guardar_consultas(reglas_engine, nombre, preguntas, huella_de(esquema), consultas)
+    return sum(partes is not None for partes in consultas)
+
+
+def _probar(pregunta, base, auditar, reglas) -> list[ParteSQL] | None:
+    try:
+        partes = generar_partes(pregunta, base, auditar, reglas)
+        respuesta = ejecutar_guardado(partes, pregunta, base, auditar)
+    except (ErrorIA, PreguntaSinRespuesta, SQLNoPermitido, ErrorConsulta) as error:
+        print(f"  ✗ {pregunta}: {error}")
+        return None
+    if isinstance(respuesta, Respuestas):
+        fallidas = [p for p in respuesta.partes if p.error]
+        if fallidas:
+            print(f"  ✗ {pregunta}: {fallidas[0].titulo or 'una parte'}: {fallidas[0].error}")
+            return None
+        detalle = ", ".join(f"{p.titulo or 'parte'}: {len(p.resultado.filas)} filas"
+                            for p in respuesta.partes)
+        print(f"  ✓ {pregunta} ({len(partes)} partes: {detalle})")
+    else:
+        print(f"  ✓ {pregunta} ({len(respuesta.resultado.filas)} filas)")
+    return partes
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("bases", nargs="+", help="nombres de los perfiles, como en la tabla")
-    for nombre in parser.parse_args().bases:
+    parser.add_argument("--preguntas", type=Path,
+                        help="archivo con las preguntas, una por línea (con una sola base)")
+    args = parser.parse_args()
+    if args.preguntas and len(args.bases) > 1:
+        parser.error("--preguntas va con una sola base")
+    propias = leer_preguntas(args.preguntas) if args.preguntas else None
+    for nombre in args.bases:
         print(f"{nombre}:")
-        listas = preparar(nombre)
+        listas = preparar(nombre, propias)
         print(f"{nombre}: {listas} preguntas con su SQL guardado.")
 
 

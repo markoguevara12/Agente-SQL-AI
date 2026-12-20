@@ -1,0 +1,8 @@
+# Preguntas de ejemplo de RNAcentral para la demo. Una por línea; se guardan con
+#   cd backend && uv run python -m app.preparar_demo rnacentral --preguntas ../database/demo/rnacentral.txt
+# Van sobre tablas medianas: las grandes (xref, rna) no entran en el tiempo máximo de la demo.
+¿Qué bases de datos aportan más secuencias a RNAcentral?
+¿Cuántos modelos de Rfam hay por tipo de ARN?
+¿Cuáles son las 10 familias de Rfam con más secuencias?
+¿Cuántas regiones de pseudogenes hay según su cantidad de exones?
+Pseudogenes: total de regiones, promedio de exones, regiones por cromosoma y los 10 genes con más exones

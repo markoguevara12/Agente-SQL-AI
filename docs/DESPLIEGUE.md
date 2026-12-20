@@ -71,11 +71,14 @@ uv run python ../database/seed/generate.py           # cerca de 1 minuto
 $env:POSTGRES_AUDIT_PASSWORD = "..."; $env:POSTGRES_RULES_PASSWORD = "..."
 $env:POSTGRES_READONLY_PASSWORD = "..."; $env:RNACENTRAL_PASSWORD = "..."
 $env:DEMO_MODE = "false"
-uv run python -m app.preparar_demo postgresql rnacentral
+uv run python -m app.preparar_demo postgresql
+uv run python -m app.preparar_demo rnacentral --preguntas ../database/demo/rnacentral.txt
 ```
 
-Cada pregunta se valida y se ejecuta una vez antes de guardarla; las que fallan quedan sin SQL y
-en la demo usan la IA. Si cambia el esquema, se vuelve a correr.
+Pura Vida usa las preguntas que propone la IA; RNAcentral, las del archivo, elegidas para lucir
+el esquema grande (una de ellas, sobre pseudogenes, se responde con varias consultas). Cada
+consulta se valida y se ejecuta una vez antes de guardarla; si una parte falla, esa pregunta
+queda sin SQL y en la demo usa la IA. Si cambia el esquema, se vuelve a correr.
 
 Para empezar de cero: borrá las bases `pura_vida` y `agente_app` (y los usuarios) en la consola
 de Neon y repetí desde el paso 1.

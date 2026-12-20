@@ -175,15 +175,38 @@ def ejecutar_editado(
         raise ErrorConsulta(f"Error en el SQL: {error.detalle_sql}", error.sql) from error
 
 
-def ejecutar_guardado(sql: str, pregunta: str, base: Base, auditar: Auditor) -> Respuesta:
-    """Una pregunta de ejemplo con su SQL guardado: no llama a la IA, pero pasa por security/."""
-    return _validar_y_ejecutar(pregunta, sql, base, auditar)
+def ejecutar_guardado(
+    partes: list[ParteSQL], pregunta: str, base: Base, auditar: Auditor
+) -> Respuesta | Respuestas:
+    """Una pregunta de ejemplo con su SQL guardado: no llama a la IA, ni para corregir, pero
+    cada parte pasa por security/ y queda auditada."""
+    if len(partes) == 1:
+        return _validar_y_ejecutar(pregunta, partes[0].sql, base, auditar)
+    return _varias(pregunta, partes, base, auditar, Reglas(), corregir=False)
+
+
+def generar_partes(
+    pregunta: str, base: Base, auditar: Auditor, reglas: Reglas = Reglas()
+) -> list[ParteSQL]:
+    """Las consultas de la pregunta, una o varias, ya validadas, sin ejecutarlas."""
+    try:
+        generado = _generar(pregunta, base, reglas=reglas)
+        if isinstance(generado, ReglaNueva):
+            raise PreguntaSinRespuesta("Eso define una regla de negocio, no es una pregunta.")
+    except SIN_SQL as error:
+        _auditar_sin_sql(pregunta, error, auditar)
+        raise
+    return [ParteSQL(p.titulo, _validar(pregunta, p.sql, base, auditar)) for p in generado]
 
 
 def _varias(
-    pregunta: str, partes: list[ParteSQL], base: Base, auditar: Auditor, reglas: Reglas
+    pregunta: str, partes: list[ParteSQL], base: Base, auditar: Auditor, reglas: Reglas,
+    corregir: bool = True,
 ) -> Respuestas:
-    """Primero se validan todas: si una no pasa la seguridad, no se ejecuta ninguna."""
+    """Primero se validan todas: si una no pasa la seguridad, no se ejecuta ninguna.
+
+    corregir: si la base rechaza una parte, la IA la corrige una vez.
+    """
     etiquetas = [f"{pregunta} (parte {i} de {len(partes)}" + (f": {p.titulo})" if p.titulo
                                                                else ")")
                  for i, p in enumerate(partes, 1)]
@@ -194,7 +217,7 @@ def _varias(
         try:
             respuesta = _validar_y_ejecutar(etiqueta, sql, base, auditar)
         except ErrorConsulta as error:
-            if not error.detalle_sql:
+            if not error.detalle_sql or not corregir:
                 resultado.append(Parte(parte.titulo, error.sql, None, str(error)))
                 continue
             try:

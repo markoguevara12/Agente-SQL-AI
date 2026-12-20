@@ -10,17 +10,21 @@ from test_reglas import MotorDescartable
 
 from app.agent import admin as flujo
 from app.agent import llm, sql_generator
+from app.agent.examples import guardar_consultas
 from app.agent.llm import LimiteIA
+from app.agent.sql_generator import ParteSQL
 from app.api.admin import get_admin_auditor
 from app.api.ask import get_auditor
-from app.config import Settings, get_settings
+from app.config import RAIZ, Settings, get_settings
 from app.db.engine import get_admin_engine, get_app_engine
 from app.db.reglas import get_rules_engine
 from app.db.schema import leer_esquema
 from app.main import app
+from app.preparar_demo import leer_preguntas
 
 SECRETO = "secreto-de-prueba"
 SAL = "sal-de-prueba-bastante-larga"
+PARTES = "Provincias y sucursales"
 TABLA = "prueba_demo"
 client = TestClient(app)  # sin clave de administrador
 
@@ -270,12 +274,11 @@ def test_fuera_de_la_demo_no_hay_tope(monkeypatch, registros):
 def guardadas(postgres):
     with get_rules_engine().connect() as conn:
         motor = MotorDescartable(conn)
-        conn.execute(text(
-            "INSERT INTO preguntas_ejemplo (base, preguntas, esquema, consultas) "
-            "VALUES ('postgresql', ARRAY['¿Cuántas provincias hay?', '¿Y clientes?'], 'x', "
-            "ARRAY['SELECT count(*) AS provincias FROM provincias', NULL]) "
-            "ON CONFLICT (base) DO UPDATE SET preguntas = excluded.preguntas, "
-            "consultas = excluded.consultas"))
+        guardar_consultas(motor, "postgresql", ["¿Cuántas provincias hay?", "¿Y clientes?",
+                                                PARTES], "x", [
+            [ParteSQL(None, "SELECT count(*) AS provincias FROM provincias")], None,
+            [ParteSQL("Provincias", "SELECT count(*) AS n FROM provincias"),
+             ParteSQL("Sucursales", "SELECT count(*) AS n FROM sucursales")]])
         app.dependency_overrides[get_rules_engine] = lambda: motor
         yield motor
         app.dependency_overrides.pop(get_rules_engine)
@@ -299,10 +302,32 @@ def test_sin_sql_guardado_usa_la_ia(ia, guardadas):
     assert len(ia) == 1
 
 
+def test_una_pregunta_de_varias_partes_tampoco_usa_la_ia(demo, guardadas, registros,
+                                                        monkeypatch):
+    monkeypatch.setattr(sql_generator, "completar", _sin_ia)
+    cuerpo = preguntar("203.0.113.13", texto=PARTES).json()
+    assert [p["title"] for p in cuerpo["parts"]] == ["Provincias", "Sucursales"]
+    assert cuerpo["parts"][0]["result"]["rows"] == [[7]]
+    assert [r.estado for r in registros[-2:]] == ["ejecutada", "ejecutada"]
+
+
+def test_una_parte_guardada_que_falla_no_llama_a_la_ia(demo, guardadas, monkeypatch):
+    monkeypatch.setattr(sql_generator, "completar", _sin_ia)
+    guardar_consultas(guardadas, "postgresql", ["¿Cuántas provincias hay?", "¿Y clientes?",
+                                                PARTES], "x", [None, None, [
+        ParteSQL("Bien", "SELECT count(*) AS n FROM provincias"),
+        ParteSQL("Mal", "SELECT columna_que_no_existe FROM provincias")]])
+    partes = preguntar("203.0.113.14", texto=PARTES).json()["parts"]
+    assert partes[0]["error"] is None and partes[1]["error"]
+
+
+def _sin_ia(mensajes):
+    raise AssertionError("No debía llamar a la IA")
+
+
 def test_un_sql_guardado_peligroso_no_se_ejecuta(demo, guardadas, registros):
-    guardadas.conn.execute(text(
-        "UPDATE preguntas_ejemplo SET consultas = ARRAY['DROP TABLE provincias', NULL] "
-        "WHERE base = 'postgresql'"))
+    guardar_consultas(guardadas, "postgresql", ["¿Cuántas provincias hay?"], "x",
+                      [[ParteSQL(None, "DROP TABLE provincias")]])
     respuesta = preguntar("203.0.113.12")
     assert respuesta.status_code == 422  # security/ lo frena aunque venga de agente_app
     assert registros[-1].estado == "rechazada"
@@ -336,3 +361,9 @@ def test_las_reglas_no_se_guardan(demo):
     respuesta = client.post("/rules", json={"type": "sinonimo", "value": "x"})
     assert respuesta.status_code == 403
     assert client.delete("/groups/1").status_code == 403
+
+
+def test_el_archivo_de_preguntas_de_rnacentral_es_valido():
+    preguntas = leer_preguntas(RAIZ / "database" / "demo" / "rnacentral.txt")
+    assert 4 <= len(preguntas) <= 6
+    assert any("pseudogenes" in p.lower() and "," in p for p in preguntas)  # la de varias partes

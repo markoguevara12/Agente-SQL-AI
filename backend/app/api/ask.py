@@ -10,7 +10,7 @@ from app.agent.llm import ErrorIA, LimiteIA
 from app.agent.plan_analyzer import analizar
 from app.agent.presentation import Formato, presentar
 from app.agent.rules import ReglaNoEntendida
-from app.agent.examples import sql_guardado
+from app.agent.examples import partes_guardadas
 from app.agent.service import (
     ErrorConsulta, Respuestas, ejecutar_editado, ejecutar_guardado, responder,
 )
@@ -199,10 +199,13 @@ def ask(
 ) -> QueryResponse | MultiResponse | RuleProposal:
     if get_settings().demo_mode and not body.previous:
         # Las preguntas de ejemplo tienen su SQL guardado: no gastan la IA
-        sql = traducir_errores(lambda: sql_guardado(app, base.perfil.nombre, body.question), base)
-        if sql:
+        partes = traducir_errores(
+            lambda: partes_guardadas(app, base.perfil.nombre, body.question), base)
+        if partes:
             guardada = traducir_errores(
-                lambda: ejecutar_guardado(sql, body.question, base, auditar), base)
+                lambda: ejecutar_guardado(partes, body.question, base, auditar), base)
+            if isinstance(guardada, Respuestas):
+                return a_varias(guardada, base)
             return a_respuesta(guardada.sql, guardada.resultado, base.perfil,
                                guardada.complementos)
     cobrar_pregunta(quien)
@@ -215,12 +218,16 @@ def ask(
                            code=respuesta.codigo, patterns=respuesta.patrones),
             book=a_libro(reglas))
     if isinstance(respuesta, Respuestas):
-        return MultiResponse(parts=[
-            PartResponse(title=p.titulo, sql=p.sql, error=p.error,
-                         result=p.resultado and a_respuesta(p.sql, p.resultado, base.perfil,
-                                                            p.complementos))
-            for p in respuesta.partes])
+        return a_varias(respuesta, base)
     return a_respuesta(respuesta.sql, respuesta.resultado, base.perfil, respuesta.complementos)
+
+
+def a_varias(respuesta: Respuestas, base: Base) -> MultiResponse:
+    return MultiResponse(parts=[
+        PartResponse(title=p.titulo, sql=p.sql, error=p.error,
+                     result=p.resultado and a_respuesta(p.sql, p.resultado, base.perfil,
+                                                        p.complementos))
+        for p in respuesta.partes])
 
 
 @router.post("/execute")
