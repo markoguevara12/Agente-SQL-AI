@@ -1,0 +1,9 @@
+# Preguntas de ejemplo de Pura Vida para la demo. Una por línea; se guardan con
+#   cd backend && uv run python -m app.preparar_demo postgresql --preguntas ../database/demo/pura_vida.txt
+# Las que ya tienen SQL guardado solo se vuelven a probar; las nuevas gastan IA.
+¿Cuántos clientes hay registrados por provincia?
+¿Cuál es el salario promedio de los empleados?
+¿Qué productos tienen existencias menores al mínimo?
+¿Cuántas ventas se han realizado por cada sucursal?
+¿Cuál es el total de pagos recibidos por método?
+¿Cuánto se vendió por mes en 2025?

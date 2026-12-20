@@ -31,7 +31,9 @@ credenciales van en las variables de entorno de cada servicio, nunca en el repos
    (el directo, no el `-pooler`), el usuario dueño y su contraseña.
 2. Armá un archivo `.env.neon` en la raíz (lo ignora git) con las mismas variables que `.env`,
    pero apuntando a Neon y con contraseñas nuevas:
-   - `PGHOST=<host de Neon>`, `PGSSLMODE=require`, `PGPASSWORD=<contraseña del dueño>`
+   - `PGHOST=<host de Neon>`, `PGPORT=5432`, `PGSSLMODE=require`, `PGUSER=<dueño>`,
+     `PGDATABASE=pura_vida`, `PGPASSWORD=<contraseña del dueño>` (sin `PGUSER`, psql entra
+     como `root`)
    - `POSTGRES_USER=<dueño>`, `POSTGRES_DB=pura_vida`, `APP_DB=agente_app`,
      `POSTGRES_HOST_PORT=5432`
    - Los usuarios y contraseñas de lectura, auditoría, reglas, conexiones y administrador.
@@ -43,6 +45,9 @@ credenciales van en las variables de entorno de cada servicio, nunca en el repos
    psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /schema/01_tablas.sql
    for f in /schema/0[2-9]_*.sh /schema/1[0-9]_*.sh; do echo "$f"; bash "$f" || break; done
    ```
+
+   `03_base_app.sh` crea `agente_app` en el mismo proyecto: no hace falta crearla a mano. En Neon
+   el dueño no es superusuario; `04_administrador.sh` ya lo contempla.
 
 4. Apuntá los perfiles a Neon y agregá RNAcentral (en `agente_app`, como dueño):
 
@@ -63,22 +68,26 @@ Desde PowerShell, con las variables de Neon solo en esa sesión:
 ```powershell
 $env:PGSSLMODE = "require"
 $env:POSTGRES_HOST = "<host de Neon>"; $env:POSTGRES_PORT = "5432"
-$env:POSTGRES_USER = "<dueño>"; $env:POSTGRES_PASSWORD = "<contraseña del dueño>"
+# Las tablas son del administrador (04_administrador.sh): la carga va con ese usuario
+$env:POSTGRES_USER = "agente_admin"; $env:POSTGRES_PASSWORD = "<contraseña del administrador>"
 cd backend
 uv run python ../database/seed/generate.py           # cerca de 1 minuto
 
-# El SQL de las preguntas de ejemplo (gasta IA: una o dos llamadas por pregunta)
+# El SQL de las preguntas de ejemplo (las nuevas gastan IA: una o dos llamadas por pregunta)
 $env:POSTGRES_AUDIT_PASSWORD = "..."; $env:POSTGRES_RULES_PASSWORD = "..."
 $env:POSTGRES_READONLY_PASSWORD = "..."; $env:RNACENTRAL_PASSWORD = "..."
 $env:DEMO_MODE = "false"
-uv run python -m app.preparar_demo postgresql
+uv run python -m app.preparar_demo postgresql --preguntas ../database/demo/pura_vida.txt
 uv run python -m app.preparar_demo rnacentral --preguntas ../database/demo/rnacentral.txt
 ```
 
-Pura Vida usa las preguntas que propone la IA; RNAcentral, las del archivo, elegidas para lucir
-el esquema grande (una de ellas, sobre pseudogenes, se responde con varias consultas). Cada
-consulta se valida y se ejecuta una vez antes de guardarla; si una parte falla, esa pregunta
-queda sin SQL y en la demo usa la IA. Si cambia el esquema, se vuelve a correr.
+Las dos bases usan preguntas elegidas en `database/demo/`: las de RNAcentral lucen el esquema
+grande (una de ellas, sobre pseudogenes, se responde con varias consultas) y ninguna devuelve un
+resultado vacío. Cada consulta se valida y se ejecuta una vez antes de guardarla; si una parte
+falla, esa pregunta queda sin SQL y en la demo usa la IA. Las que ya tienen SQL guardado solo se
+vuelven a probar, sin IA (`--rehacer` las genera de nuevo). Si cambia el esquema, se vuelve a
+correr. Para no gastar IA dos veces, también se puede correr en local y copiar las filas de
+`preguntas_ejemplo` a Neon.
 
 Para empezar de cero: borrá las bases `pura_vida` y `agente_app` (y los usuarios) en la consola
 de Neon y repetí desde el paso 1.

@@ -20,6 +20,7 @@ from app.db.engine import get_admin_engine, get_app_engine
 from app.db.reglas import get_rules_engine
 from app.db.schema import leer_esquema
 from app.main import app
+from app import preparar_demo
 from app.preparar_demo import leer_preguntas
 
 SECRETO = "secreto-de-prueba"
@@ -367,3 +368,20 @@ def test_el_archivo_de_preguntas_de_rnacentral_es_valido():
     preguntas = leer_preguntas(RAIZ / "database" / "demo" / "rnacentral.txt")
     assert 4 <= len(preguntas) <= 6
     assert any("pseudogenes" in p.lower() and "," in p for p in preguntas)  # la de varias partes
+
+
+def test_el_archivo_de_preguntas_de_pura_vida_es_valido():
+    preguntas = leer_preguntas(RAIZ / "database" / "demo" / "pura_vida.txt")
+    assert 4 <= len(preguntas) <= 6
+    assert any("por mes" in p for p in preguntas)
+    assert not any("50000" in p for p in preguntas)  # devolvía cero filas
+
+
+def test_preparar_reusa_el_sql_guardado_sin_ia(monkeypatch, postgres):
+    def no_llamar(*args, **kwargs):
+        raise AssertionError("con SQL guardado no se llama a la IA")
+    monkeypatch.setattr(preparar_demo, "generar_partes", no_llamar)
+    guardadas = [ParteSQL(titulo=None, sql="SELECT nombre FROM provincias")]
+    partes = preparar_demo._probar("¿Provincias?", postgres, lambda *a, **k: None, None, guardadas)
+    assert partes == guardadas
+
