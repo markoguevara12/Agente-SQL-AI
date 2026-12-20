@@ -98,7 +98,7 @@ def explicar_fallo(error: DBAPIError, base: str | None) -> str:
     base es la etiqueta de la base conectada; None, la base propia de la app.
     """
     if base is None:
-        return "No hay conexión con agente_app, la base propia de la app."
+        return "No hay conexión con la base interna de la app."
     if getattr(error.orig, "sqlstate", None) == "42501":
         return f"El usuario de la base {base} no tiene permiso para esa lectura."
     return f"No hay conexión con la base {base}."

@@ -51,7 +51,7 @@ export function KeyForm({
         className="field"
       />
       <p className="mt-1 text-sm text-muted">
-        Está en el archivo .env, en ADMIN_KEY. Se olvida al recargar la página.
+        La clave de administrador de esta instalación. Se olvida al recargar la página.
       </p>
       {error && (
         <p role="alert" className="mt-2 text-danger">

@@ -337,7 +337,7 @@ export function ConnectionForm({
               ? "Esta base ya permite administrar con otro usuario. Para las consultas tiene que quedar uno de solo lectura."
               : adminEnabled
                 ? "Se puede guardar solo para el modo administrador: no va a aparecer en Preguntar, Explorar, Reglas ni MCP, y cada cambio va a pedir tu aprobación."
-                : "Solo se puede usar en el modo administrador, que está desactivado. Para activarlo, poné ADMIN_ENABLED=true y una ADMIN_KEY en el archivo .env, y reiniciá el backend."}
+                : "Solo se puede usar en el modo administrador, que no está activado en esta instalación."}
           </p>
         )}
       </div>

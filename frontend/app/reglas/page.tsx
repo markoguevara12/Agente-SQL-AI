@@ -13,7 +13,7 @@ async function LoadedRules() {
   if (!book) {
     return (
       <p role="alert" className="text-danger">
-        No se pudieron leer las reglas. Revisá el backend y PostgreSQL, y recargá la página.
+        No se pudieron leer las reglas. Probá recargar la página en un rato.
       </p>
     );
   }

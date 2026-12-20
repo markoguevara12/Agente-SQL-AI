@@ -107,7 +107,7 @@ def test_sin_base_responde_503_sin_filtrar_detalles(postgres):
             app.dependency_overrides = {dependencia: siempre(reemplazo)}
             respuesta = client.get(ruta)
             assert respuesta.status_code == 503
-            assert ("agente_app" in respuesta.text) == (ruta == "/databases")
+            assert ("base interna" in respuesta.text) == (ruta == "/databases")
             assert "usuario_x" not in respuesta.text
             assert "127.0.0.1" not in respuesta.text
     finally:

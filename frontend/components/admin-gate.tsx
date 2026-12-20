@@ -9,17 +9,13 @@ export async function AdminGate({ children }: { children: ReactNode }) {
   if (!status) {
     return (
       <p role="alert" className="text-danger">
-        No hay conexión con el backend. Revisalo y recargá la página.
+        No hay conexión con el servidor. Probá recargar la página en un rato.
       </p>
     );
   }
   if (!status.enabled) {
     return (
-      <p>
-        El modo administrador está desactivado. Para usarlo, poné{" "}
-        <code className="font-mono text-sm">ADMIN_ENABLED=true</code> en el archivo{" "}
-        <code className="font-mono text-sm">.env</code> y reiniciá el backend.
-      </p>
+      <p>El modo administrador no está activado en esta instalación.</p>
     );
   }
   return children;

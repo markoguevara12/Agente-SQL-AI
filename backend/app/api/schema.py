@@ -4,7 +4,7 @@ from sqlalchemy.exc import DBAPIError
 
 from app.agent.explainer import Explicacion, explicar_tabla
 from app.agent.llm import ErrorIA, LimiteIA
-from app.api.errors import http_error
+from app.api.errors import error_interno, http_error
 from app.api.status import BaseDep, sin_conexion
 from app.db.bases import Base
 from app.db.descripciones import DescripcionesInvalidas
@@ -47,7 +47,7 @@ def _leer(base: Base) -> tuple[Tabla, ...]:
     except DBAPIError as error:
         raise sin_conexion(error, base.perfil.etiqueta) from error
     except DescripcionesInvalidas as error:
-        raise http_error(500, str(error)) from error
+        raise error_interno(error, 500) from error
 
 
 @router.get("/schema")

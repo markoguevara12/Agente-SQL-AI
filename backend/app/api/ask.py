@@ -15,7 +15,7 @@ from app.agent.service import (
     ErrorConsulta, Respuestas, ejecutar_editado, ejecutar_guardado, responder,
 )
 from app.agent.sql_generator import Anterior, PreguntaSinRespuesta
-from app.api.errors import http_error
+from app.api.errors import error_interno, http_error
 from app.api.rules import ReglasDep, RuleBook, RulesEngine, a_libro
 from app.api.status import BaseDep, sin_conexion
 from app.config import get_settings
@@ -187,7 +187,7 @@ def traducir_errores(accion: Callable[[], T], base: Base) -> T:
     except ErrorAuditoria as error:
         raise http_error(503, str(error)) from error
     except DescripcionesInvalidas as error:
-        raise http_error(500, str(error)) from error
+        raise error_interno(error, 500) from error
     except DBAPIError as error:
         raise sin_conexion(error, base.perfil.etiqueta) from error
 

@@ -1,6 +1,7 @@
 """Flujo del modo administrador: proponer, aprobar y ejecutar."""
 
 import logging
+import re
 import time
 import uuid
 from dataclasses import dataclass, field, replace
@@ -163,7 +164,7 @@ def aprobar(
         ejecucion = _ejecutar(propuesta, lectura, admin)
     except (DBAPIError, CambioElImpacto, NoReversible) as error:
         mensaje = str(error) if isinstance(error, NoReversible) else _explicar_fallo(
-            error, propuesta)
+            error, propuesta, lectura.perfil.usuario, admin.url.username)
         registro = propuesta.registro(
             "error", aprobado_por=aprobado_por, error=mensaje,
             duracion_ms=round((time.perf_counter() - inicio) * 1000))
@@ -235,7 +236,8 @@ def _revisar(
             raise
         detalle = error.orig.diag.message_primary
         auditar(replace(base, estado="error", error=f"{codigo}: {detalle}"))
-        raise ErrorConsulta(f"La base no acepta esa sentencia: {detalle}", operacion.sql,
+        visible = _sin_usuarios(detalle, lectura.perfil.usuario, admin.url.username)
+        raise ErrorConsulta(f"La base no acepta esa sentencia: {visible}", operacion.sql,
                             detalle if codigo.startswith("42") else None) from error
     # Un WHERE que no filtra nada es tan riesgoso como no tenerlo
     if not operacion.riesgo and impacto.toda_la_tabla:
@@ -272,7 +274,19 @@ def _ejecutar(propuesta: Propuesta, lectura: Base, admin: Engine) -> Ejecucion:
     return Ejecucion(filas, duracion, None)
 
 
-def _explicar_fallo(error: DBAPIError | CambioElImpacto, propuesta: Propuesta) -> str:
+def _sin_usuarios(texto: str, *usuarios: str | None) -> str:
+    """Los mensajes de la base pueden nombrar a los usuarios de la app: no se muestran."""
+    s = get_settings()
+    nombres = {n for n in (s.postgres_audit_user, s.postgres_rules_user,
+                           s.postgres_connections_user, s.postgres_admin_user, *usuarios) if n}
+    for nombre in sorted(nombres, key=len, reverse=True):
+        texto = re.sub(rf'"?\b{re.escape(nombre)}\b"?', "[usuario de la base]", texto)
+    return texto
+
+
+def _explicar_fallo(
+    error: DBAPIError | CambioElImpacto, propuesta: Propuesta, *usuarios: str | None
+) -> str:
     if isinstance(error, CambioElImpacto):
         return (f"Los datos cambiaron: ahora afectaría {error.filas} filas y aprobaste "
                 f"{propuesta.impacto.filas}. No se aplicó nada; volvé a generar la propuesta.")
@@ -286,4 +300,5 @@ def _explicar_fallo(error: DBAPIError | CambioElImpacto, propuesta: Propuesta) -
         return "La transacción quedó abierta demasiado tiempo. No se aplicó nada."
     if codigo == "55P03":
         return "La tabla está bloqueada por otra sesión. No se aplicó nada; probá más tarde."
-    return f"La base rechazó la operación: {error.orig.diag.message_primary}. No se aplicó nada."
+    detalle = _sin_usuarios(error.orig.diag.message_primary, *usuarios)
+    return f"La base rechazó la operación: {detalle}. No se aplicó nada."

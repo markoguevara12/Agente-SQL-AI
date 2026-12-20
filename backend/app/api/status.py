@@ -9,6 +9,7 @@ from sqlalchemy.exc import DBAPIError
 from app.config import get_settings
 from app.db import disponibles
 from app.db.bases import Base, Perfil, PerfilInvalido, abrir, explicar_fallo, listar_perfiles
+from app.api.errors import error_interno
 from app.db.engine import get_app_engine
 
 logger = logging.getLogger(__name__)
@@ -55,7 +56,7 @@ def elegir_base(perfiles: list[Perfil], base: str | None) -> Base:
     try:
         return abrir(elegido)
     except PerfilInvalido as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
+        raise error_interno(error) from error
 
 
 BaseDep = Annotated[Base, Depends(get_base)]

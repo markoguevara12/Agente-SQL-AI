@@ -54,7 +54,7 @@ export async function forward(path: string, request: Request) {
   } catch (error) {
     console.error(`No se pudo llamar a ${path}:`, error);
     return Response.json(
-      { detail: "No hay conexión con el backend." },
+      { detail: "No hay conexión con el servidor." },
       { status: 502 },
     );
   }

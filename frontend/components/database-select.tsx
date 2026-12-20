@@ -43,7 +43,7 @@ export function DatabaseSelect({ placement = "up" }: { placement?: "up" | "down"
   if (databases.length === 0 && current === null) {
     return (
       <p role="alert" className="px-3 py-1.5 text-sm text-danger">
-        Sin conexión: revisá el backend y PostgreSQL
+        Sin conexión con el servidor
       </p>
     );
   }

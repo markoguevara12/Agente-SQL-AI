@@ -48,7 +48,9 @@ def completar(mensajes: list[dict[str, str]]) -> str:
                                "Esperá un minuto y volvé a intentar.") from error
             raise ErrorIA("El servicio de IA está saturado. Probá de nuevo en un rato.") from error
         except litellm.AuthenticationError as error:
-            raise ErrorIA("La clave de la IA no es válida. Revisá el archivo .env.") from error
+            logger.error("El proveedor de IA rechazó la clave: revisá <PROVEEDOR>_API_KEY")
+            raise ErrorIA("La IA no está disponible por un problema de configuración del "
+                          "servidor.") from error
         except Exception as error:
             # Solo el tipo: el texto del proveedor podría incluir la clave o el pedido
             logger.error("Falló la llamada al modelo: %s", type(error).__name__)

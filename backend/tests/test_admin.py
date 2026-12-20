@@ -301,3 +301,10 @@ def test_los_procesos_paralelos_no_suman_tiempo():
                  "Actual Total Time": 40}]}
     hijo = plan_analyzer.leer_pasos(plan)[1]
     assert (hijo.filas, hijo.filas_estimadas, hijo.ms) == (9, 9, 40)
+
+
+def test_los_rechazos_de_la_base_no_nombran_a_los_usuarios_de_la_app():
+    admin = get_settings().postgres_admin_user
+    texto = flujo._sin_usuarios(f'permission denied for role "{admin}" y agente_lectura', "agente_lectura")
+    assert admin not in texto and "agente_lectura" not in texto
+    assert texto.count("[usuario de la base]") == 2

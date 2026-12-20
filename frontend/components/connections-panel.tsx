@@ -323,7 +323,7 @@ export function ConnectionsPanel() {
     }
     if (!list?.admin_enabled) {
       setError(
-        "Habilitar MCP pide la clave de administrador. Poné ADMIN_ENABLED=true y una ADMIN_KEY en el archivo .env, y reiniciá el backend.",
+        "Habilitar MCP pide el modo administrador, que no está activado en esta instalación.",
       );
       return;
     }

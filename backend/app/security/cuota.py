@@ -117,4 +117,4 @@ def cobrar_pregunta(quien: str) -> None:
     except SQLAlchemyError as error:
         # Sin contadores no hay tope: en la demo es mejor no responder
         logger.error("No se pudo registrar el uso de la IA: %s", type(error).__name__)
-        raise http_error(503, "No hay conexión con agente_app, la base propia de la app.") from error
+        raise http_error(503, "No hay conexión con la base interna de la app.") from error
