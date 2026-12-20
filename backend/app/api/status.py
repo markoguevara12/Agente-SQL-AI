@@ -97,6 +97,13 @@ def describir(perfiles: list[Perfil]) -> list[DatabaseInfo]:
                          admin=p.modo == "administrador") for p in perfiles]
 
 
+@router.get("/ping")
+def ping() -> dict[str, str]:
+    """Para mantener despierto el servicio (cron-job.org). No toca ninguna base: si despertara
+    a Neon cada pocos minutos, gastaría sus horas de cómputo gratis."""
+    return {"status": "ok"}
+
+
 @router.get("/health")
 def health(base: BaseDep) -> Health:
     try:

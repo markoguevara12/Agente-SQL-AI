@@ -83,7 +83,23 @@ queda sin SQL y en la demo usa la IA. Si cambia el esquema, se vuelve a correr.
 Para empezar de cero: borrá las bases `pura_vida` y `agente_app` (y los usuarios) en la consola
 de Neon y repetí desde el paso 1.
 
-## 3. Variables de cada servicio
+## 3. Backend en Render
+
+El backend se construye con `backend/Dockerfile` (Python 3.12, uv fijado y las dependencias
+exactas de `uv.lock`, sin root) y se describe en `render.yaml`: plan gratis, zona Ohio, despliegue
+automático cuando cambia `backend/` en main y chequeo de salud en `/ping`.
+
+Para probar la imagen en local: `cd backend && docker build -t mg-assistant-backend .` y
+`docker run --rm -p 8010:8010 -e PORT=8010 --env-file <variables> mg-assistant-backend`. Dentro
+del contenedor, `127.0.0.1` es el propio contenedor: las bases de Docker se ven en
+`host.docker.internal`, y como no tienen SSL, la app solo se conecta si el perfil acepta
+conexiones sin cifrar (Neon sí tiene SSL).
+
+`/ping` responde sin tocar ninguna base. cron-job.org lo llama cada 10 minutos para que Render no
+se duerma; si llamara a `/health`, despertaría a Neon cada vez y gastaría sus horas de cómputo
+gratis, que alcanzan porque Neon apaga la base a los 5 minutos sin uso.
+
+## 4. Variables de cada servicio
 
 Render (backend): `DEMO_MODE=true`, `DEMO_BASES=postgresql,rnacentral`, `DEMO_PROXY_SECRET`,
 `DEMO_IP_SALT` (distinta del secreto; generala con

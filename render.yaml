@@ -1,0 +1,66 @@
+# Blueprint de Render: el backend de la demo pública. Los valores secretos (sync: false) no van
+# acá: Render los pide al crear el servicio y se cargan en su panel. Ver docs/DESPLIEGUE.md.
+services:
+  - type: web
+    name: mg-assistant-backend
+    runtime: docker
+    plan: free
+    # La misma zona que Neon (AWS us-east-2), para que cada consulta no cruce el país
+    region: ohio
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    # No toca ninguna base: cron-job.org llama a esta misma ruta para que no se duerma
+    healthCheckPath: /ping
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - backend/**
+    envVars:
+      # Demo pública: también arranca así si falta, porque Render define RENDER
+      - key: DEMO_MODE
+        value: "true"
+      - key: DEMO_BASES
+        value: postgresql,rnacentral
+      - key: DEMO_PROXY_SECRET
+        sync: false
+      - key: DEMO_IP_SALT
+        sync: false
+      - key: ADMIN_ENABLED
+        value: "true"
+
+      # Neon: agente_app y la base de Pura Vida. Los perfiles de las bases están en agente_app
+      - key: POSTGRES_HOST
+        sync: false
+      - key: POSTGRES_PORT
+        value: "5432"
+      - key: PGSSLMODE
+        value: require
+      - key: APP_DB
+        value: agente_app
+      - key: POSTGRES_AUDIT_USER
+        value: agente_auditoria
+      - key: POSTGRES_AUDIT_PASSWORD
+        sync: false
+      - key: POSTGRES_RULES_USER
+        value: agente_reglas
+      - key: POSTGRES_RULES_PASSWORD
+        sync: false
+      - key: POSTGRES_READONLY_PASSWORD
+        sync: false
+      - key: POSTGRES_ADMIN_USER
+        value: agente_admin
+      - key: POSTGRES_ADMIN_PASSWORD
+        sync: false
+      # Contraseña pública que publica RNAcentral para su usuario de solo lectura
+      - key: RNACENTRAL_PASSWORD
+        sync: false
+
+      # IA: una clave de un proyecto de AI Studio solo para la demo
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: LLM_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DEMO_LLAMADAS_POR_DIA
+        value: "400"

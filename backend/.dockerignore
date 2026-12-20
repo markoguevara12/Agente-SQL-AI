@@ -1,0 +1,7 @@
+# Solo entra lo que copia el Dockerfile; nunca credenciales
+.venv
+**/__pycache__
+.pytest_cache
+tests
+.env
+.env.*

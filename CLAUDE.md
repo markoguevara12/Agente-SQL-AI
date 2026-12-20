@@ -94,6 +94,7 @@ Completá esta sección a medida que se creen los scripts:
 - Permitir conexiones sin cifrar aceptadas en Conexiones, en una base anterior (una sola vez): el script `12_sin_cifrar.sh`, igual que los anteriores, y reiniciar el backend
 - Preparar la demo en una base anterior (una sola vez): el script `13_demo.sh`, igual que los anteriores. Guardar el SQL de las preguntas de ejemplo para la demo (gasta IA): `cd backend && uv run python -m app.preparar_demo postgresql` y, para RNAcentral, con sus preguntas elegidas: `uv run python -m app.preparar_demo rnacentral --preguntas ../database/demo/rnacentral.txt`
 - Desplegar la demo y recrear Pura Vida en Neon: docs/DESPLIEGUE.md
+- Imagen del backend para Render: `cd backend && docker build -t mg-assistant-backend .` (la describe `render.yaml`)
 - Servidor MCP: Claude Code lo encuentra por `.mcp.json` al abrir el proyecto (pide aprobarlo la primera vez; se revisa con `/mcp`). A mano: `cd backend && uv run python ../mcp_server/server.py`
 - Habilitar una base para MCP: en la pantalla Conexiones, con la clave de administrador, o a mano (`false` para apagarla; tiene efecto inmediato): `docker compose exec postgres sh -c 'psql -U $POSTGRES_USER -d $APP_DB -c "UPDATE perfiles SET mcp = true WHERE nombre = \$\$mi_base\$\$"'`
 - Activar el modo administrador: `ADMIN_ENABLED=true` en `.env` y reiniciar el backend. La clave para entrar es `ADMIN_KEY`
