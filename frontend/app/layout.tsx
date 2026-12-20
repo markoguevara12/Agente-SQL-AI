@@ -21,13 +21,14 @@ async function readConnection(): Promise<Connection> {
   const [{ databases, current }, health, admin] = await Promise.all([
     readDatabases(),
     readBackend<{ database: string }>("/health"),
-    readBackend<{ enabled: boolean }>("/admin/status"),
+    readBackend<{ enabled: boolean; demo?: boolean }>("/admin/status"),
   ]);
   return {
     databases,
     current,
     databaseName: health?.database ?? null,
     adminEnabled: admin?.enabled ?? false,
+    demo: admin?.demo ?? false,
   };
 }
 

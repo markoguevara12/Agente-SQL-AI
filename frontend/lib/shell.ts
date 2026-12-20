@@ -7,6 +7,8 @@ export type Connection = {
   /** Nombre real de la base elegida, o null si no responde. */
   databaseName: string | null;
   adminEnabled: boolean;
+  /** Demo pública: no se conectan otras bases. */
+  demo: boolean;
 };
 
 // «Conectar otra base» desde el menú, estando ya en la pantalla Conexiones

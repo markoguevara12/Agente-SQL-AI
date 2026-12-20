@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowRightLeft, KeyRound, Pencil, Plus, Power } from "lucide-react";
+import { ArrowRightLeft, KeyRound, Lock, Pencil, Plus, Power } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useEffectEvent, useRef, useState } from "react";
 import { setAdminKey, useAdminKey } from "@/lib/admin-key";
 import {
   checkConnection,
@@ -21,6 +21,7 @@ import type {
   SavedConnection,
 } from "@/lib/types";
 import { ConnectionForm, TestReport } from "./connection-form";
+import { ConnectInDemo } from "./demo-notice";
 import { KeyForm } from "./key-form";
 import { useConnection } from "./shell";
 
@@ -241,14 +242,45 @@ export function ConnectionsPanel() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [demoNotice, setDemoNotice] = useState(false);
+  // Si es la demo se sabe con la lista: un pedido anterior espera a que llegue
+  const loaded = useRef<ConnectionList | null>(null);
+  const pendingNew = useRef(false);
+
+  /** En la demo no se abre el formulario: un aviso explica dónde está la función. */
+  function openNew(current: ConnectionList | null) {
+    if (current?.demo) setDemoNotice(true);
+    else edit("new");
+  }
+
+  function requestNew() {
+    if (loaded.current) openNew(loaded.current);
+    else pendingNew.current = true;
+  }
+
+  // Si se pidió antes de que llegara la lista, se resuelve con ella (o sin ella, si falló)
+  const settleNew = useEffectEvent((current: ConnectionList | null) => {
+    if (!pendingNew.current) return;
+    pendingNew.current = false;
+    openNew(current);
+  });
 
   // «Conectar otra base», desde el menú de bases
-  useEffect(() => onNewConnection(() => edit("new")), []);
+  const newRequested = useEffectEvent(requestNew);
+  useEffect(() => onNewConnection(() => newRequested()), []);
 
   useEffect(() => {
     // Con la clave, la lista suma las bases que pueden escribir
-    readConnections(adminKey).then(setList, (failure) =>
-      setError(failed(failure)),
+    readConnections(adminKey).then(
+      (current) => {
+        loaded.current = current;
+        setList(current);
+        settleNew(current);
+      },
+      (failure) => {
+        setError(failed(failure));
+        settleNew(null);
+      },
     );
   }, [adminKey]);
 
@@ -392,10 +424,16 @@ export function ConnectionsPanel() {
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
-          onClick={() => edit("new")}
+          onClick={requestNew}
+          // Sin disabled: tocarlo explica por qué no está disponible
+          aria-disabled={list?.demo || undefined}
           className="button-primary"
         >
-          <Plus aria-hidden size={16} strokeWidth={1.75} />
+          {list?.demo ? (
+            <Lock aria-hidden size={16} strokeWidth={1.75} />
+          ) : (
+            <Plus aria-hidden size={16} strokeWidth={1.75} />
+          )}
           Conectar base
         </button>
         {list?.admin_enabled && !adminKey && !locked && (
@@ -425,6 +463,9 @@ export function ConnectionsPanel() {
           }}
           onCancel={() => setLocked(null)}
         />
+      )}
+      {demoNotice && (
+        <ConnectInDemo onClose={() => setDemoNotice(false)} />
       )}
       <div aria-live="polite" className="mt-4 empty:hidden">
         {error && <p className="text-danger">{error}</p>}

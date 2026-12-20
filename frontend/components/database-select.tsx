@@ -1,12 +1,20 @@
 "use client";
 
-import { Check, ChevronDown, Database as DatabaseIcon, LoaderCircle, Plus } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  Database as DatabaseIcon,
+  LoaderCircle,
+  Lock,
+  Plus,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { messageOf, switchDatabase } from "@/lib/client";
 import { ENGINES } from "@/lib/connections";
 import { requestNewConnection } from "@/lib/shell";
+import { ConnectInDemo } from "./demo-notice";
 import { useConnection } from "./shell";
 
 /**
@@ -14,11 +22,12 @@ import { useConnection } from "./shell";
  * Suspende hasta que responde el backend.
  */
 export function DatabaseSelect({ placement = "up" }: { placement?: "up" | "down" }) {
-  const { databases, current, databaseName } = useConnection();
+  const { databases, current, databaseName, demo } = useConnection();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [switching, setSwitching] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [demoNotice, setDemoNotice] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
 
@@ -127,22 +136,47 @@ export function DatabaseSelect({ placement = "up" }: { placement?: "up" | "down"
             </p>
           )}
           <div className="my-1 border-t border-line" />
-          <Link
-            role="menuitem"
-            href="/conexiones#nueva"
-            onClick={(event) => {
-              setOpen(false);
-              if (pathname === "/conexiones") {
-                event.preventDefault(); // ya está en la pantalla: solo abre el formulario
-                requestNewConnection();
-              }
-            }}
-            className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors duration-150 hover:bg-hover"
-          >
-            <Plus aria-hidden size={16} strokeWidth={1.75} />
-            Conectar otra base
-          </Link>
+          {demo ? (
+            // Sin disabled: tocarlo explica por qué no está disponible
+            <button
+              type="button"
+              role="menuitem"
+              aria-disabled="true"
+              onClick={() => {
+                setOpen(false);
+                setDemoNotice(true);
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-muted transition-colors duration-150 hover:bg-hover"
+            >
+              <Lock aria-hidden size={16} strokeWidth={1.75} />
+              Conectar otra base
+            </button>
+          ) : (
+            <Link
+              role="menuitem"
+              href="/conexiones#nueva"
+              onClick={(event) => {
+                setOpen(false);
+                if (pathname === "/conexiones") {
+                  event.preventDefault(); // ya está en la pantalla: solo abre el formulario
+                  requestNewConnection();
+                }
+              }}
+              className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors duration-150 hover:bg-hover"
+            >
+              <Plus aria-hidden size={16} strokeWidth={1.75} />
+              Conectar otra base
+            </Link>
+          )}
         </div>
+      )}
+      {demoNotice && (
+        <ConnectInDemo
+          onClose={() => {
+            setDemoNotice(false);
+            toggle.current?.focus(); // la opción que lo abrió ya no está
+          }}
+        />
       )}
     </div>
   );
