@@ -291,3 +291,16 @@ def test_una_regla_cambia_que_esta_por_agotarse(nombre, postgres, conn):
     assert despues != antes
     assert despues == referencia("CASE WHEN p.codigo = 'LIM-0121' THEN 1 "
                                  "WHEN p.codigo LIKE 'LIM-%' THEN 40 ELSE i.minimo END")
+
+
+def test_cada_grupo_dice_cuantos_productos_entran(api, postgres):
+    with postgres.engine.connect() as base:
+        bebidas = base.execute(text("SELECT count(*) FROM productos WHERE codigo LIKE 'BEB-%'"))
+        bebidas = bebidas.scalar_one()
+        dos = base.execute(text("SELECT codigo FROM productos ORDER BY id LIMIT 2")).scalars().all()
+    client.post("/rules", json=regla(group="Bebidas", patterns=["BEB-*"]))
+    client.post("/rules", json=regla(group="Dos", patterns=[dos[0].lower(), dos[1], "NO-EXISTE"]))
+    client.post("/rules", json=regla(group="Ninguno", patterns=["X_Y*"]))  # «_» no es comodín
+    grupos = {g["name"]: g["products"] for g in client.get("/rules").json()["groups"]}
+    assert grupos == {"Bebidas": bebidas, "Dos": 2, "Ninguno": 0}
+    assert bebidas > 0

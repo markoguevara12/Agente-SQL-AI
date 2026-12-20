@@ -39,3 +39,10 @@ export function describeTarget(rule: Rule, groups: Group[]): string {
   if (group) return `Grupo ${group.name}`;
   return rule.type === "stock_minimo" ? "Todos los demás productos" : "Toda la base";
 }
+
+/** «24 productos»; null si la base no los pudo contar. */
+export function describeProducts(count: number | null | undefined): string | null {
+  if (count === null || count === undefined) return null;
+  if (count === 0) return "Ningún producto con esos códigos";
+  return count === 1 ? "1 producto" : `${count} productos`;
+}

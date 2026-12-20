@@ -9,6 +9,8 @@ from sqlalchemy.exc import DBAPIError
 from app.api.errors import fuera_de_la_demo, http_error
 from app.api.status import BaseDep, sin_conexion
 from app.db import reglas as db
+from app.db.bases import Base
+from app.db.productos import contar as contar_productos
 from app.db.reglas import ErrorRegla, NoExiste, ReglaNueva, Reglas, get_rules_engine
 
 router = APIRouter()
@@ -19,6 +21,7 @@ class Group(BaseModel):
     id: int
     name: str
     patterns: list[str]
+    products: int | None = None  # cuántos productos entran; None si no se contaron
 
 
 class Rule(BaseModel):
@@ -39,9 +42,11 @@ class GroupInput(BaseModel):
     patterns: Annotated[db.Patrones, Field(min_length=1)]
 
 
-def a_libro(reglas: Reglas) -> RuleBook:
+def a_libro(reglas: Reglas, productos: dict[int, int] | None = None) -> RuleBook:
+    productos = productos or {}
     return RuleBook(
-        groups=[Group(id=g.id, name=g.nombre, patterns=list(g.patrones)) for g in reglas.grupos],
+        groups=[Group(id=g.id, name=g.nombre, patterns=list(g.patrones),
+                      products=productos.get(g.id)) for g in reglas.grupos],
         rules=[Rule(id=r.id, type=r.tipo, value=r.valor, group_id=r.grupo_id, code=r.codigo)
                for r in reglas.reglas],
     )
@@ -59,42 +64,43 @@ def get_reglas(base: BaseDep, engine: RulesEngine) -> Reglas:
 ReglasDep = Annotated[Reglas, Depends(get_reglas)]
 
 
-def _cambiar(engine: Engine, base: str, cambio: Callable[[Connection], None]) -> RuleBook:
+def _cambiar(engine: Engine, base: Base, cambio: Callable[[Connection], None]) -> RuleBook:
     """Hace el cambio y devuelve cómo quedó todo."""
     try:
         with engine.begin() as conn:
             cambio(conn)
-            return a_libro(db.leer(conn, base))
+            reglas = db.leer(conn, base.perfil.nombre)
     except NoExiste as error:
         raise http_error(404, str(error)) from error
     except ErrorRegla as error:
         raise http_error(422, str(error)) from error
     except DBAPIError as error:
         raise sin_conexion(error) from error
+    return a_libro(reglas, contar_productos(base, reglas.grupos))
 
 
 @router.get("/rules")
-def rules(reglas: ReglasDep) -> RuleBook:
-    return a_libro(reglas)
+def rules(reglas: ReglasDep, base: BaseDep) -> RuleBook:
+    return a_libro(reglas, contar_productos(base, reglas.grupos))
 
 
 @router.post("/rules", dependencies=[Depends(fuera_de_la_demo)])
 def save_rule(body: ReglaNueva, base: BaseDep, engine: RulesEngine) -> RuleBook:
     """Crea una regla, o cambia el valor de la que ya había para lo mismo."""
     nombre = base.perfil.nombre
-    return _cambiar(engine, nombre, lambda conn: db.guardar(conn, nombre, body))
+    return _cambiar(engine, base, lambda conn: db.guardar(conn, nombre, body))
 
 
 @router.delete("/rules/{id}", dependencies=[Depends(fuera_de_la_demo)])
 def delete_rule(id: int, base: BaseDep, engine: RulesEngine) -> RuleBook:
     nombre = base.perfil.nombre
-    return _cambiar(engine, nombre, lambda conn: db.borrar_regla(conn, nombre, id))
+    return _cambiar(engine, base, lambda conn: db.borrar_regla(conn, nombre, id))
 
 
 @router.put("/groups/{id}", dependencies=[Depends(fuera_de_la_demo)])
 def update_group(id: int, body: GroupInput, base: BaseDep, engine: RulesEngine) -> RuleBook:
     nombre = base.perfil.nombre
-    return _cambiar(engine, nombre,
+    return _cambiar(engine, base,
                     lambda conn: db.cambiar_grupo(conn, nombre, id, body.name, body.patterns))
 
 
@@ -102,4 +108,4 @@ def update_group(id: int, body: GroupInput, base: BaseDep, engine: RulesEngine) 
 def delete_group(id: int, base: BaseDep, engine: RulesEngine) -> RuleBook:
     """Borra también sus reglas."""
     nombre = base.perfil.nombre
-    return _cambiar(engine, nombre, lambda conn: db.borrar_grupo(conn, nombre, id))
+    return _cambiar(engine, base, lambda conn: db.borrar_grupo(conn, nombre, id))

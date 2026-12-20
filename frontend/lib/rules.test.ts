@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { describeTarget, findReplaced, parsePatterns } from "./rules.ts";
+import { describeProducts, describeTarget, findReplaced, parsePatterns } from "./rules.ts";
 import type { RuleBook, RuleDraft } from "./types.ts";
 
 const book: RuleBook = {
@@ -31,4 +31,12 @@ test("encuentra la regla que se va a reemplazar", () => {
 test("dice a qué se aplica cada regla", () => {
   assert.deepEqual(book.rules.map((rule) => describeTarget(rule, book.groups)),
     ["Grupo Deck", "Todos los demás productos", "Producto BEB-0001"]);
+});
+
+test("cuenta los productos de un grupo", () => {
+  assert.equal(describeProducts(24), "24 productos");
+  assert.equal(describeProducts(1), "1 producto");
+  assert.equal(describeProducts(0), "Ningún producto con esos códigos");
+  assert.equal(describeProducts(null), null);
+  assert.equal(describeProducts(undefined), null);
 });

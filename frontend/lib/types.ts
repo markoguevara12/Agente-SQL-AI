@@ -74,6 +74,8 @@ export type Group = {
   name: string;
   /** Códigos exactos, o prefijos terminados en asterisco. */
   patterns: string[];
+  /** Cuántos productos de la base entran; null si no se pudieron contar. */
+  products?: number | null;
 };
 
 /** Sin grupo ni código, vale para toda la base. */

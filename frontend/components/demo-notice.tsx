@@ -54,3 +54,14 @@ export function ConnectInDemo({ onClose }: { onClose: () => void }) {
     </DemoNotice>
   );
 }
+
+/** Lo que se ve al tocar «Agregar regla», «Editar» o «Borrar» en la demo. */
+export function RulesInDemo({ onClose }: { onClose: () => void }) {
+  return (
+    <DemoNotice title="No disponible en la versión demo" onClose={onClose}>
+      En esta versión las reglas de ejemplo se pueden ver y el agente las usa en sus respuestas,
+      pero no se pueden cambiar. Agregar, editar y borrar reglas está disponible en la versión
+      local.
+    </DemoNotice>
+  );
+}

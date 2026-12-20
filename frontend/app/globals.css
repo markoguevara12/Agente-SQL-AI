@@ -150,6 +150,9 @@ body {
   .button-quiet {
     @apply inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-raised px-3 py-1.5 text-sm transition-colors duration-150 hover:bg-hover disabled:opacity-50;
   }
+  .button-quiet[aria-disabled="true"] {
+    @apply text-muted;
+  }
   .field {
     @apply w-full rounded-xl border border-axis bg-raised px-3 py-2 transition-colors duration-150 disabled:opacity-60;
   }
