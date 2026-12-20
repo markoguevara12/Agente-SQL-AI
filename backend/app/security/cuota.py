@@ -35,14 +35,17 @@ def visitante(
     x_demo_proxy: Annotated[str, Header()] = "",
 ) -> str:
     """La IP del visitante. Next la reenvía; sin el secreto compartido, no se le cree."""
-    secreto = get_settings().demo_proxy_secret
+    settings = get_settings()
+    secreto = settings.demo_proxy_secret
     clave = secreto.get_secret_value() if secreto else ""
     if clave and x_client_ip and hmac.compare_digest(x_demo_proxy.encode(), clave.encode()):
         ip = x_client_ip.split(",")[0].strip()
     else:
         ip = request.client.host if request.client else "desconocido"
-    # Con clave, el hash no se puede revertir probando todas las IP
-    return hmac.new((clave or "agente-sql").encode(), ip.encode(), hashlib.sha256).hexdigest()
+    # Con una sal secreta, el hash no se puede revertir probando todas las IP. La exige la demo,
+    # que es donde se guarda; fuera de ella este valor no se usa
+    sal = settings.demo_ip_salt.get_secret_value() if settings.demo_ip_salt else ""
+    return hmac.new(sal.encode(), ip.encode(), hashlib.sha256).hexdigest()
 
 
 def _cuando(desde: datetime, ventana: timedelta, ahora: datetime) -> str:

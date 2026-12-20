@@ -20,6 +20,7 @@ from app.db.schema import leer_esquema
 from app.main import app
 
 SECRETO = "secreto-de-prueba"
+SAL = "sal-de-prueba-bastante-larga"
 TABLA = "prueba_demo"
 client = TestClient(app)  # sin clave de administrador
 
@@ -33,7 +34,8 @@ def de(ip: str, secreto: str = SECRETO) -> dict[str, str]:
 def demo(monkeypatch):
     variables = {"DEMO_MODE": "true", "ADMIN_ENABLED": "true", "DEMO_PROXY_SECRET": SECRETO,
                  "DEMO_BASES": "postgresql,rnacentral", "DEMO_PREGUNTAS_POR_HORA": "2",
-                 "DEMO_PREGUNTAS_POR_DIA": "3", "DEMO_LLAMADAS_POR_DIA": "4"}
+                 "DEMO_PREGUNTAS_POR_DIA": "3", "DEMO_LLAMADAS_POR_DIA": "4",
+                 "DEMO_IP_SALT": SAL}
     for nombre, valor in variables.items():
         monkeypatch.setenv(nombre, valor)
     monkeypatch.delenv("ADMIN_KEY", raising=False)
@@ -97,8 +99,24 @@ def valores(admin):
 
 def test_la_demo_arranca_con_administrador_sin_clave():
     datos = get_settings().model_dump() | {"admin_enabled": True, "admin_key": None,
-                                           "demo_mode": True}
+                                           "demo_mode": True, "demo_ip_salt": SAL}
     assert Settings(_env_file=None, **datos).admin_enabled
+
+
+@pytest.mark.parametrize("sal", [None, "corta"])
+def test_la_demo_no_arranca_sin_sal(sal):
+    datos = get_settings().model_dump() | {"demo_mode": True, "demo_ip_salt": sal}
+    with pytest.raises(ValueError, match="DEMO_IP_SALT"):
+        Settings(_env_file=None, **datos)
+
+
+def test_el_hash_depende_de_la_sal(demo, monkeypatch):
+    antes = _hash("203.0.113.1")
+    monkeypatch.setenv("DEMO_IP_SALT", "otra-sal-tambien-bastante-larga")
+    get_settings.cache_clear()
+    assert _hash("203.0.113.1") != antes
+    import hashlib
+    assert _hash("203.0.113.1") != hashlib.sha256(b"203.0.113.1").hexdigest()
 
 
 def test_se_entra_sin_clave(demo):

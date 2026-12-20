@@ -13,8 +13,10 @@ credenciales van en las variables de entorno de cada servicio, nunca en el repos
   `VACUUM` y lo que no se revierte quedan solo como propuesta. La auditoría lo registra como
   `revertida`. Lo único que avanza son las secuencias (un `INSERT` revertido gasta números).
 - Tope de la IA: 10 preguntas por hora y 30 por día por visitante, y `DEMO_LLAMADAS_POR_DIA`
-  llamadas al modelo para todo el sitio. Los contadores van en `agente_app.uso_ia`, con un hash
-  de la IP, y se borran a los 2 días. Revisá el límite gratuito actual del modelo en AI Studio y
+  llamadas al modelo para todo el sitio. Los contadores van en `agente_app.uso_ia` y se borran a
+  los 2 días. De cada visitante se guarda un HMAC-SHA256 de su IP con la sal secreta
+  `DEMO_IP_SALT`, nunca la IP: sin la sal, el hash no se puede revertir probando todas las IP.
+  La demo no arranca sin esa sal. Si se cambia, los topes por visitante vuelven a cero. Revisá el límite gratuito actual del modelo en AI Studio y
   dejá el tope global por debajo.
 - La IP del visitante: el backend ve la de Vercel, así que Next la reenvía junto con
   `DEMO_PROXY_SECRET`. Sin ese secreto (o si no coincide), todos cuentan como un mismo visitante.
@@ -81,6 +83,8 @@ de Neon y repetí desde el paso 1.
 ## 3. Variables de cada servicio
 
 Render (backend): `DEMO_MODE=true`, `DEMO_BASES=postgresql,rnacentral`, `DEMO_PROXY_SECRET`,
+`DEMO_IP_SALT` (distinta del secreto; generala con
+`uv run python -c "import secrets; print(secrets.token_urlsafe(32))"`),
 `ADMIN_ENABLED=true`, `PGSSLMODE=require`, `POSTGRES_HOST`, `POSTGRES_PORT`, `APP_DB`, los
 usuarios y contraseñas de auditoría, reglas, lectura y administrador, `RNACENTRAL_PASSWORD`,
 `LLM_PROVIDER`, `LLM_MODEL`, `GEMINI_API_KEY` y, si se quieren cambiar, los topes `DEMO_*`.

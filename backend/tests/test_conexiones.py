@@ -167,6 +167,7 @@ def test_render_arranca_en_demo(monkeypatch):
     monkeypatch.setenv("ADMIN_ENABLED", "false")
     assert Settings(_env_file=None, **_minimos()).demo_mode is False
     monkeypatch.setenv("RENDER", "true")
+    monkeypatch.setenv("DEMO_IP_SALT", "sal-de-prueba-bastante-larga")
     assert Settings(_env_file=None, **_minimos()).demo_mode is True
     # En la demo, el administrador entra sin clave, pero necesita su usuario de base
     monkeypatch.delenv("POSTGRES_ADMIN_USER", raising=False)

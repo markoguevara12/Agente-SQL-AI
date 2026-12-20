@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     demo_bases: str = "postgresql,rnacentral"
     # Next la manda junto con la IP del visitante: sin ella, el backend no le cree esa IP
     demo_proxy_secret: SecretStr | None = None
+    # Sal secreta del hash de la IP: sin ella, el hash se revierte probando todas las IP
+    demo_ip_salt: SecretStr | None = None
     # Tope de uso de la IA. El global queda por debajo del límite gratuito del modelo.
     demo_preguntas_por_hora: int = Field(default=10, ge=1)
     demo_preguntas_por_dia: int = Field(default=30, ge=1)
@@ -65,6 +67,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _administrador_completo(self):
+        if self.demo_mode and (not self.demo_ip_salt
+                               or len(self.demo_ip_salt.get_secret_value()) < 16):
+            raise ValueError("La demo exige DEMO_IP_SALT, de 16 caracteres o más: es la sal "
+                             "del hash con que se guarda la IP de cada visitante")
         if self.admin_enabled:
             # En la demo se entra sin clave: todo lo que se aprueba se revierte
             clave_corta = not self.admin_key or len(self.admin_key.get_secret_value()) < 16
