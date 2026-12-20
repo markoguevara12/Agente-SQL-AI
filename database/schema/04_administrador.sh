@@ -14,6 +14,9 @@ psql -v ON_ERROR_STOP=1 --single-transaction \
     --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'SQL'
 CREATE ROLE :"admin_user" LOGIN PASSWORD :'admin_pass'
     NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
+-- Desde PostgreSQL 16, quien crea el rol solo lo administra: para pasarle las tablas tiene que
+-- poder actuar como él (en Neon el dueño no es superusuario)
+GRANT :"admin_user" TO CURRENT_USER WITH INHERIT FALSE, SET TRUE;
 GRANT CONNECT ON DATABASE :"db" TO :"admin_user";
 GRANT USAGE, CREATE ON SCHEMA public TO :"admin_user";
 
@@ -21,7 +24,9 @@ GRANT USAGE, CREATE ON SCHEMA public TO :"admin_user";
 SELECT format('ALTER TABLE public.%I OWNER TO %I', tablename, :'admin_user')
 FROM pg_tables WHERE schemaname = 'public' \gexec
 
--- Lo que cree el administrador también se puede consultar en modo lectura
-ALTER DEFAULT PRIVILEGES FOR ROLE :"admin_user" IN SCHEMA public
-    GRANT SELECT ON TABLES TO :"ro_user";
+-- Lo que cree el administrador también se puede consultar en modo lectura. Como él mismo: sin
+-- heredar sus permisos, el dueño no puede cambiar los privilegios por defecto de otro rol
+SET ROLE :"admin_user";
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO :"ro_user";
+RESET ROLE;
 SQL
