@@ -58,7 +58,7 @@ El menú lateral izquierdo, pegado al borde y de alto completo, queda igual que 
   - **Buscar** (ícono lupa): busca en el historial.
   - **Explorar la base**.
   - **Reglas**.
-  - En modo administrador, además: **Conexiones** y **Administrar**.
+  - **Conexiones**, siempre. En modo administrador, además: **Administrar**.
 - **Sección "Recientes"** (como en Claude, con un título pequeño y plegable): el historial de preguntas. El botón "Borrar historial" pasa a un menú de tres puntos en el título de la sección, no como botón suelto.
 - **Abajo del todo:** el indicador de modo (consulta o administrador, con el botón para entrar a administrador) y el cambio de tema claro/oscuro.
 - El menú se puede contraer a solo íconos con el botón de arriba, y en pantallas angostas se abre como panel deslizable.
@@ -94,11 +94,11 @@ Hoy conectar otra base requiere un `INSERT` en `perfiles` de `agente_app`. Agreg
 
 - Lista de bases conectadas con su nombre, motor, estado de la conexión y si están habilitadas para MCP.
 - Botón **"Conectar base"** con un formulario: nombre, motor (PostgreSQL, Oracle, MySQL, SQL Server), servidor, puerto, base (o servicio en Oracle), usuario y contraseña.
-- Botón **"Probar conexión"** antes de guardar. Si el usuario tiene permisos de escritura, mostrar una advertencia clara, porque el modo consulta debe usar un usuario de solo lectura.
+- Botón **"Probar conexión"** antes de guardar. Si el usuario tiene permisos de escritura, mostrar una advertencia clara: solo se puede guardar para el modo administrador, en PostgreSQL y sin ser superusuario.
 - Al guardar, el agente lee el esquema automáticamente y la base aparece para preguntar y explorar.
 - Editar y desactivar perfiles. El interruptor de MCP sigue apagado por defecto y pide confirmación al encenderlo, explicando que los resultados llegarán al asistente conectado.
 - Las contraseñas se guardan cifradas en `agente_app`, con una llave de cifrado en el `.env` (por ejemplo, Fernet). Nunca se devuelven al navegador ni aparecen en logs. Los perfiles que ya usan `clave_env` siguen funcionando.
-- La pantalla solo está disponible en modo administrador. En la demo pública se ve pero no conecta (ver sección 6).
+- La pantalla está siempre en el menú. Las bases con usuario de solo lectura no piden clave; las que pueden escribir se usan solo en modo administrador, con su clave, y habilitar MCP también la pide. En la demo pública se ve pero no conecta (ver sección 6).
 
 ## 6. Preparación para la demo pública
 

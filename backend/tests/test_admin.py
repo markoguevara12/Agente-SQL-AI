@@ -11,8 +11,8 @@ from sqlalchemy.exc import DBAPIError, OperationalError
 from app.agent import admin as flujo
 from app.agent import plan_analyzer
 from app.agent.llm import LimiteIA
+from app.api.admin import get_admin_auditor, get_admin_base
 from app.api.ask import get_auditor
-from app.api.status import get_base
 from app.config import Settings, get_settings
 from app.db.engine import get_admin_engine
 from app.db.schema import leer_esquema
@@ -37,8 +37,10 @@ def ajustes(monkeypatch):
 def registros():
     guardados = []
     app.dependency_overrides[get_auditor] = lambda: guardados.append
+    app.dependency_overrides[get_admin_auditor] = lambda: guardados.append
     yield guardados
     app.dependency_overrides.pop(get_auditor)
+    app.dependency_overrides.pop(get_admin_auditor)
 
 
 @pytest.fixture
@@ -174,7 +176,7 @@ def test_sin_auditoria_no_se_ejecuta(base):
     def caida(registro):
         raise ErrorAuditoria("No se pudo registrar.")
 
-    app.dependency_overrides[get_auditor] = lambda: caida
+    app.dependency_overrides[get_admin_auditor] = lambda: caida
     assert aprobar(p).status_code == 503
     assert valores(base) == [1, 2, 3]
 
@@ -202,11 +204,11 @@ def test_un_nombre_mal_escrito_se_avisa_antes_de_aprobar(base, registros):
 def test_no_se_aprueba_sobre_otra_base(base, postgres):
     p = proponer(f"UPDATE {TABLA} SET n = 9 WHERE id = 1").json()
     otra = replace(postgres, perfil=replace(postgres.perfil, nombre="otra"))
-    app.dependency_overrides[get_base] = lambda: otra
+    app.dependency_overrides[get_admin_base] = lambda: otra
     try:
         assert aprobar(p).status_code == 410
     finally:
-        app.dependency_overrides.pop(get_base)
+        app.dependency_overrides.pop(get_admin_base)
     assert valores(base) == [1, 2, 3]
 
 

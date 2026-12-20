@@ -6,17 +6,19 @@ from pydantic import BaseModel
 from sqlalchemy import Engine, func, inspect, literal, select, table
 from sqlalchemy.exc import DBAPIError
 
-from app.db.bases import Base, Perfil, PerfilInvalido, abrir, listar_perfiles
+from app.db import disponibles
+from app.db.bases import Base, Perfil, PerfilInvalido, abrir, explicar_fallo, listar_perfiles
 from app.db.engine import get_app_engine
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-def sin_conexion(error: DBAPIError) -> HTTPException:
+def sin_conexion(error: DBAPIError, base: str | None = None) -> HTTPException:
+    """base: la etiqueta de la base conectada; None, agente_app."""
     # El detalle va al log: puede incluir host y usuario
-    logger.warning("No se pudo consultar la base: %s", error)
-    return HTTPException(status_code=503, detail="No hay conexión con la base de datos")
+    logger.warning("No se pudo consultar la base %s: %s", base or "agente_app", error)
+    return HTTPException(status_code=503, detail=explicar_fallo(error, base))
 
 
 def get_perfiles(app: Annotated[Engine, Depends(get_app_engine)]) -> list[Perfil]:
@@ -33,6 +35,10 @@ def get_base(
     perfiles: PerfilesDep, base: Annotated[str | None, Query(max_length=40)] = None
 ) -> Base:
     """La base pedida con ?base=, o la primera de los perfiles."""
+    return elegir_base(perfiles, base)
+
+
+def elegir_base(perfiles: list[Perfil], base: str | None) -> Base:
     elegido = next((p for p in perfiles if base in (None, p.nombre)), None)
     if elegido is None:
         raise HTTPException(status_code=404, detail="Esa base no está configurada.")
@@ -63,7 +69,15 @@ class DatabaseInfo(BaseModel):
 
 
 @router.get("/databases")
-def databases(perfiles: PerfilesDep) -> list[DatabaseInfo]:
+def databases(
+    perfiles: PerfilesDep, base: Annotated[str | None, Query(max_length=40)] = None
+) -> list[DatabaseInfo]:
+    """Las que responden, y la que está en uso aunque no responda."""
+    vivas = disponibles.responden(perfiles, en_uso=base)
+    return describir([p for p in perfiles if p.nombre in vivas or p.nombre == base])
+
+
+def describir(perfiles: list[Perfil]) -> list[DatabaseInfo]:
     return [DatabaseInfo(name=p.nombre, label=p.etiqueta, engine=p.motor,
                          admin=p.modo == "administrador") for p in perfiles]
 
@@ -74,7 +88,7 @@ def health(base: BaseDep) -> Health:
         with base.engine.connect() as conn:
             conn.execute(select(literal(1))).scalar_one()
     except DBAPIError as error:
-        raise sin_conexion(error) from error
+        raise sin_conexion(error, base.perfil.etiqueta) from error
     return Health(status="ok", database=base.perfil.base)
 
 
@@ -90,4 +104,4 @@ def tables(base: BaseDep) -> list[TableInfo]:
                 for nombre in sorted(inspect(conn).get_table_names(schema=base.perfil.esquema))
             ]
     except DBAPIError as error:
-        raise sin_conexion(error) from error
+        raise sin_conexion(error, base.perfil.etiqueta) from error

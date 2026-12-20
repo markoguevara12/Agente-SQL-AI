@@ -8,15 +8,7 @@ export const metadata: Metadata = { title: "Administrar" };
 
 async function LoadedPanel() {
   const { current } = await readDatabases();
-  if (current && !current.admin) {
-    return (
-      <p>
-        {current.label} está conectada solo para consultas. Para administrar, elegí en el menú una
-        base con permisos de cambio.
-      </p>
-    );
-  }
-  return <AdminPanel />;
+  return <AdminPanel current={current?.name ?? null} />;
 }
 
 export default function AdminPage() {

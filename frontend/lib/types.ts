@@ -20,18 +20,45 @@ export type SavedConnection = Database & {
   password_in: "env" | "encrypted";
   active: boolean;
   mcp: boolean;
+  /** Su usuario puede escribir: no aparece en el modo consulta. */
+  admin_only: boolean;
+  /** Fuera de esta máquina, acepta conectar sin cifrar. */
+  unencrypted: boolean;
+  /** Qué puede ver alguien en la red, si la conexión no va cifrada. */
+  network_risk: string | null;
+  /** Al guardar: quedó guardada, pero no se pudo leer su esquema. */
+  warning?: string | null;
+};
+
+export type ConnectionList = {
+  /** Versión pública: se ve, pero no prueba ni guarda. */
+  demo: boolean;
+  admin_enabled: boolean;
+  /** Las de administrador solo vienen con la clave. */
+  connections: SavedConnection[];
 };
 
 export type ConnectionDraft = Pick<
   SavedConnection,
-  "label" | "engine" | "host" | "port" | "database" | "schema" | "user" | "currency"
+  | "label"
+  | "engine"
+  | "host"
+  | "port"
+  | "database"
+  | "schema"
+  | "user"
+  | "currency"
+  | "unencrypted"
 > & {
   /** Vacía al editar: se conserva la guardada. */
   password: string;
 };
 
 export type ConnectionTest = {
+  /** Sirve para el modo consulta. */
   ok: boolean;
+  /** Puede escribir: solo sirve para el modo administrador. */
+  admin_only: boolean;
   message: string;
   /** Permisos que le sobran al usuario. */
   excess: string[];
@@ -75,7 +102,8 @@ export type RuleProposal = { rule: RuleDraft; book: RuleBook };
 export type Cell = string | number | boolean | null;
 
 /** Lo decide el backend, que conoce el tipo de cada columna. */
-export type ColumnFormat = "text" | "label" | "percent" | "money" | "integer" | "decimal";
+export type ColumnFormat =
+  "text" | "label" | "percent" | "money" | "integer" | "decimal";
 
 /** Cifra clave, ya con su formato. */
 export type Kpi = {
@@ -88,6 +116,17 @@ export type Kpi = {
   trend: { direction: "up" | "down" | "flat"; good: boolean | null } | null;
   spark: number[];
 };
+
+/** Una consulta de una pregunta de varias partes, sin ejecutar todavía. */
+export type PartSql = { title: string | null; sql: string };
+
+/** Una pregunta de varias partes: cada una con su resultado, o el motivo si falló. */
+export type QueryPart = PartSql & {
+  result: QueryResult | null;
+  error: string | null;
+};
+
+export type MultiResult = { parts: QueryPart[] };
 
 export type QueryResult = {
   sql: string;
@@ -113,7 +152,12 @@ export type QueryResult = {
 export type TableSchema = {
   name: string;
   comment: string | null;
-  columns: { name: string; type: string; comment: string | null; primary_key: boolean }[];
+  columns: {
+    name: string;
+    type: string;
+    comment: string | null;
+    primary_key: boolean;
+  }[];
 };
 
 export type Relation = {

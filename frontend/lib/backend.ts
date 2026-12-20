@@ -29,9 +29,11 @@ export async function readBackend<T>(path: string, timeout = 10_000): Promise<T 
   }
 }
 
-/** Reenvía el pedido al backend con el mismo método. */
+/** Reenvía el pedido al backend con el mismo método. Con ?base=, usa esa y no la del menú. */
 export async function forward(path: string, request: Request) {
-  const url = `${API_URL}${await withDatabase(path)}`;
+  const base = new URL(request.url).searchParams.get("base");
+  const target = base ? `${path}?base=${encodeURIComponent(base)}` : await withDatabase(path);
+  const url = `${API_URL}${target}`;
   try {
     const response = await fetch(url, {
       method: request.method,

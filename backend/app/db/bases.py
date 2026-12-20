@@ -6,6 +6,7 @@ from functools import lru_cache
 
 from pydantic import SecretStr
 from sqlalchemy import URL, Engine, create_engine, event, text
+from sqlalchemy.exc import DBAPIError
 
 from app.config import get_settings, leer_secreto
 from app.db.motores import LOCALES, MOTORES, Motor
@@ -37,11 +38,18 @@ class Perfil:
     max_filas: int | None
     mcp: bool  # un asistente externo puede consultarla
     moneda: str | None  # código ISO; sin ella, los montos van sin símbolo
+    # Su usuario puede escribir: no se usa en modo consulta ni por MCP
+    solo_administrador: bool
+    # Fuera de esta máquina, acepta conectar sin cifrar. Ver sin_cifrar() en conexiones.py
+    sin_cifrar: bool
 
 
 @dataclass(frozen=True)
 class Base:
-    """Una base conectada, siempre con su usuario de solo lectura."""
+    """Una base conectada, con su usuario de solo lectura.
+
+    La excepción son las de solo_administrador, que únicamente abren las rutas de /admin.
+    """
 
     perfil: Perfil
     engine: Engine
@@ -71,15 +79,29 @@ LISTAR = text(f"SELECT {', '.join(f.name for f in fields(Perfil))} "
               "FROM perfiles WHERE activa ORDER BY orden, nombre")
 
 
-def listar_perfiles(app: Engine) -> list[Perfil]:
+def listar_perfiles(app: Engine, administrar: bool = False) -> list[Perfil]:
+    """Las bases activas. Las que pueden escribir, solo si se piden para administrar."""
     with app.connect() as conn:
-        return [Perfil(**fila) for fila in conn.execute(LISTAR).mappings()]
+        perfiles = [Perfil(**fila) for fila in conn.execute(LISTAR).mappings()]
+    return [p for p in perfiles if administrar or not p.solo_administrador]
 
 
 @lru_cache
 def abrir(perfil: Perfil) -> Base:
     """Una conexión por perfil. Si el perfil cambia, se abre otra."""
     return Base(perfil, conectar(perfil, perfil.usuario, clave_de(perfil)))
+
+
+def explicar_fallo(error: DBAPIError, base: str | None) -> str:
+    """Qué base falló, sin el detalle del controlador: puede incluir host y usuario.
+
+    base es la etiqueta de la base conectada; None, la base propia de la app.
+    """
+    if base is None:
+        return "No hay conexión con agente_app, la base propia de la app."
+    if getattr(error.orig, "sqlstate", None) == "42501":
+        return f"El usuario de la base {base} no tiene permiso para esa lectura."
+    return f"No hay conexión con la base {base}."
 
 
 def clave_de(perfil: Perfil) -> SecretStr:
@@ -112,15 +134,16 @@ def conectar(perfil: Perfil, usuario: str, clave: SecretStr) -> Engine:
         consulta = {
             "driver": CONTROLADOR_ODBC,
             # Un certificado propio solo se acepta en esta máquina
-            "TrustServerCertificate": "no" if remota else "yes",
+            "TrustServerCertificate": "no" if remota and not perfil.sin_cifrar else "yes",
         }
     elif perfil.motor == "postgresql":
         if remota:
-            opciones["sslmode"] = "require"
+            # prefer: cifra si el servidor lo ofrece
+            opciones["sslmode"] = "prefer" if perfil.sin_cifrar else "require"
         if perfil.esquema:
             # La tabla de perfiles exige que esquema sea un identificador simple
             opciones["options"] = f'-c search_path="{perfil.esquema}"'
-    elif remota:
+    elif remota and not perfil.sin_cifrar:
         opciones["ssl"] = _tls_sin_verificar()
     url = URL.create(definicion.controlador, username=usuario, password=clave.get_secret_value(),
                      host=perfil.host, port=perfil.puerto, database=base, query=consulta)

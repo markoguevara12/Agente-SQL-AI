@@ -1,15 +1,20 @@
 """Lectura del esquema desde el catálogo. Solo estructura, nunca datos."""
 
+import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import TypeVar
 
-from sqlalchemy import inspect
+from sqlalchemy import Inspector, inspect, text
+from sqlalchemy.exc import DBAPIError
 
 from app.db.bases import Base
 from app.db.descripciones import DescripcionTabla, cargar_descripciones
+
+logger = logging.getLogger(__name__)
+SIN_PERMISO = "42501"  # SQLSTATE de PostgreSQL
 
 
 @dataclass(frozen=True)
@@ -38,39 +43,86 @@ class Tabla:
 
 @lru_cache
 def leer_esquema(base: Base) -> tuple[Tabla, ...]:
-    """Se lee una vez por conexión. El modo administrador borra esta caché al ejecutar."""
+    """Se lee una vez por conexión. El modo administrador borra esta caché al ejecutar.
+
+    Una consulta por tipo de dato para todas las tablas, no una por tabla: con una base lejana
+    y cientos de tablas, la diferencia es de segundos a minutos.
+    """
     inspector, esquema = inspect(base.engine), base.perfil.esquema
     descripciones = cargar_descripciones(base.perfil.descripciones)
+    nombres = sorted(inspector.get_table_names(schema=esquema))
+    if not nombres:
+        return ()
+
+    def por_tabla(leido: dict) -> dict:
+        return {clave[1]: valor for clave, valor in leido.items()}
+
+    columnas = _columnas(base, inspector, nombres)
+    llaves = por_tabla(inspector.get_multi_pk_constraint(schema=esquema, filter_names=nombres))
+    foraneas = por_tabla(inspector.get_multi_foreign_keys(schema=esquema, filter_names=nombres))
+    checks = por_tabla(_opcional(
+        lambda: inspector.get_multi_check_constraints(schema=esquema, filter_names=nombres), {}))
+    comentarios = por_tabla(_opcional(
+        lambda: inspector.get_multi_table_comment(schema=esquema, filter_names=nombres), {}))
     tablas = []
-    for nombre in sorted(inspector.get_table_names(schema=esquema)):
+    for nombre in nombres:
         propia = descripciones.get(nombre, DescripcionTabla())
         tablas.append(Tabla(
             nombre=nombre,
-            comentario=propia.descripcion or _opcional(
-                lambda: inspector.get_table_comment(nombre, schema=esquema)["text"], None),
+            comentario=propia.descripcion or (comentarios.get(nombre) or {}).get("text"),
             columnas=tuple(
-                # MySQL agrega el COLLATE de cada columna: es ruido para el modelo
-                Columna(c["name"], str(c["type"]).split(" COLLATE ")[0],
-                        propia.columnas.get(c["name"]) or c.get("comment"))
-                for c in inspector.get_columns(nombre, schema=esquema)
+                Columna(c.nombre, c.tipo, propia.columnas.get(c.nombre) or c.comentario)
+                for c in columnas.get(nombre, ())
             ),
-            llave_primaria=tuple(
-                inspector.get_pk_constraint(nombre, schema=esquema)["constrained_columns"]),
+            llave_primaria=tuple((llaves.get(nombre) or {}).get("constrained_columns") or ()),
             foraneas=tuple(
                 LlaveForanea(
                     tuple(f["constrained_columns"]), f["referred_table"],
                     tuple(f["referred_columns"]),
                 )
-                for f in inspector.get_foreign_keys(nombre, schema=esquema)
+                for f in foraneas.get(nombre, ())
             ),
             # Los CHECK le dicen al modelo qué valores existen (por ejemplo, los estados)
             restricciones=tuple(
-                r for c in _opcional(
-                    lambda: inspector.get_check_constraints(nombre, schema=esquema), [])
-                if (r := _limpiar_check(c["sqltext"]))
+                r for c in checks.get(nombre, ()) if (r := _limpiar_check(c["sqltext"]))
             ),
         ))
     return tuple(tablas)
+
+
+# Sin pg_collation, que SQLAlchemy consulta y algunas bases públicas no dejan leer
+COLUMNAS_POSTGRESQL = text("""
+    SELECT c.relname, a.attname, pg_catalog.format_type(a.atttypid, a.atttypmod),
+           pg_catalog.col_description(c.oid, a.attnum)
+    FROM pg_catalog.pg_class c
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
+    WHERE n.nspname = coalesce(:esquema, current_schema())
+      AND c.relname = ANY(:tablas) AND a.attnum > 0 AND NOT a.attisdropped
+    ORDER BY c.relname, a.attnum
+""")
+
+
+def _columnas(base: Base, inspector: Inspector, nombres: list[str]) -> dict[str, list[Columna]]:
+    esquema = base.perfil.esquema
+    try:
+        leidas = inspector.get_multi_columns(schema=esquema, filter_names=nombres)
+    except DBAPIError as error:
+        if base.perfil.motor != "postgresql" or getattr(error.orig, "sqlstate", None) != SIN_PERMISO:
+            raise
+        logger.info("Columnas de %s leídas sin pg_collation: %s", base.perfil.nombre, error.orig)
+        columnas: dict[str, list[Columna]] = {}
+        with base.engine.connect() as conn:
+            for tabla, columna, tipo, comentario in conn.execute(
+                    COLUMNAS_POSTGRESQL, {"esquema": esquema, "tablas": nombres}):
+                columnas.setdefault(tabla, []).append(Columna(columna, tipo.upper(), comentario))
+        return columnas
+    return {
+        # MySQL agrega el COLLATE de cada columna: es ruido para el modelo
+        clave[1]: [Columna(c["name"], str(c["type"]).split(" COLLATE ")[0], c.get("comment"))
+                   for c in lista]
+        for clave, lista in leidas.items()
+    }
 
 
 T = TypeVar("T")

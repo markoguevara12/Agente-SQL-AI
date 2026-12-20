@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EMPTY_CONNECTION, needsPassword, toDraft, withEngine } from "./connections.ts";
+import {
+  canSkipEncryption,
+  EMPTY_CONNECTION,
+  needsPassword,
+  toDraft,
+  withEngine,
+} from "./connections.ts";
 import type { SavedConnection } from "./types.ts";
 
 const saved: SavedConnection = {
@@ -17,6 +23,9 @@ const saved: SavedConnection = {
   active: true,
   mcp: false,
   admin: false,
+  admin_only: false,
+  unencrypted: false,
+  network_risk: null,
 };
 
 test("el puerto sigue al motor, salvo que sea propio", () => {
@@ -39,4 +48,13 @@ test("la contraseña se vuelve a pedir si cambia el destino o el usuario", () =>
   assert.equal(needsPassword({ ...draft, port: 1 }, saved), true);
   assert.equal(needsPassword({ ...draft, user: "otro" }, saved), true);
   assert.equal(needsPassword(EMPTY_CONNECTION, null), true);
+});
+
+test("la casilla de cifrado solo aparece fuera de esta máquina, y no en Oracle", () => {
+  const draft = toDraft(saved);
+  assert.equal(canSkipEncryption(draft), true);
+  assert.equal(canSkipEncryption({ ...draft, host: " LocalHost " }), false);
+  assert.equal(canSkipEncryption({ ...draft, host: "127.0.0.1" }), false);
+  assert.equal(canSkipEncryption({ ...draft, engine: "oracle" }), false);
+  assert.equal(canSkipEncryption({ ...draft, host: "" }), false);
 });

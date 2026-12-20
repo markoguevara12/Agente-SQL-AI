@@ -1,10 +1,24 @@
 "use client";
 
-import { Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+  Suspense,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { askQuestion, executeSql, QueryError } from "@/lib/client";
 import { chatHandoff, type ChatRequest } from "@/lib/handoff";
 import { addToHistory } from "@/lib/history";
-import type { Database, QueryResult, RuleProposal } from "@/lib/types";
+import type {
+  Database,
+  MultiResult,
+  PartSql,
+  QueryPart,
+  QueryResult,
+  RuleProposal,
+} from "@/lib/types";
 import AvatarPixel from "./avatar-pixel";
 import { DatabaseSelect } from "./database-select";
 import { PlanPanel } from "./plan-panel";
@@ -26,6 +40,8 @@ type Turn = {
   busy: boolean;
   sql: string | null;
   result: QueryResult | null;
+  /** Si la pregunta pedía varias cosas: una consulta por parte, como un tablero. */
+  parts: QueryPart[] | null;
   /** Si en lugar de preguntar se dictó una regla de negocio. */
   proposal: RuleProposal | null;
   error: string | null;
@@ -40,26 +56,88 @@ function describeResult(result: QueryResult) {
   return `${rows} en ${result.duration_ms.toLocaleString("es-CR")} ms.${more}`;
 }
 
+/** Una parte de una pregunta de varias: su título, su respuesta y su SQL. */
+function PartView({
+  part,
+  busy,
+  onRun,
+}: {
+  part: QueryPart;
+  busy: boolean;
+  onRun: (sql: string) => void;
+}) {
+  const { result } = part;
+  // Una sola cifra entra en media fila; una tabla o un gráfico usan todo el ancho
+  const small = !result || isSingleFigure(result);
+  return (
+    <section className={`card min-w-0 p-4 ${small ? "" : "md:col-span-2"}`}>
+      {part.title && (
+        <h3 className="mb-2 font-sans font-medium text-balance">
+          {part.title}
+        </h3>
+      )}
+      {part.error && <p className="text-danger">{part.error}</p>}
+      {result && (
+        <>
+          <p className={isSingleFigure(result) ? "sr-only" : "text-pretty"}>
+            {result.summary}
+          </p>
+          <p className="mt-1 text-sm text-muted">{describeResult(result)}</p>
+          {result.rows.length > 0 && (
+            <div className="mt-3">
+              <ResultView key={result.sql} result={result} />
+            </div>
+          )}
+        </>
+      )}
+      <div className="mt-2">
+        <SqlEditor
+          key={part.sql}
+          sql={part.sql}
+          busy={busy}
+          defaultOpen={part.error !== null}
+          onRun={onRun}
+        />
+      </div>
+    </section>
+  );
+}
+
 function TurnView({
   turn,
   canAnalyze,
   onRun,
+  onRunPart,
 }: {
   turn: Turn;
   canAnalyze: boolean;
   onRun: (sql: string) => void;
+  onRunPart: (index: number, sql: string) => void;
 }) {
   const { result } = turn;
   return (
-    <article className="appear mb-10 border-b border-line pb-10" aria-busy={turn.busy}>
-      <h2 className="mb-4 text-2xl font-medium text-balance">{turn.question}</h2>
+    <article
+      className="appear mb-10 border-b border-line pb-10"
+      aria-busy={turn.busy}
+    >
+      <h2 className="mb-4 text-2xl font-medium text-balance">
+        {turn.question}
+      </h2>
       <div aria-live="polite">
-        {turn.busy && <p className="prose-answer text-muted motion-safe:animate-pulse">Consultando…</p>}
+        {turn.busy && (
+          <p className="prose-answer text-muted motion-safe:animate-pulse">
+            Consultando…
+          </p>
+        )}
         {turn.error && <p className="prose-answer text-danger">{turn.error}</p>}
         {result && !turn.busy && (
           <>
             {/* Una sola cifra ya se lee en su tarjeta: la frase queda para el lector de pantalla */}
-            <p className={isSingleFigure(result) ? "sr-only" : "prose-answer text-pretty"}>
+            <p
+              className={
+                isSingleFigure(result) ? "sr-only" : "prose-answer text-pretty"
+              }
+            >
               {result.summary}
             </p>
             <p className="mt-1 text-sm text-muted">{describeResult(result)}</p>
@@ -68,6 +146,19 @@ function TurnView({
       </div>
 
       {turn.proposal && <RuleProposalView proposal={turn.proposal} />}
+
+      {turn.parts && (
+        <div className="grid gap-4 md:grid-cols-2">
+          {turn.parts.map((part, index) => (
+            <PartView
+              key={`${index} ${part.sql}`}
+              part={part}
+              busy={turn.busy}
+              onRun={(sql) => onRunPart(index, sql)}
+            />
+          ))}
+        </div>
+      )}
 
       {result && result.rows.length > 0 && (
         <div className={`mt-5 ${turn.busy ? "opacity-50" : ""}`}>
@@ -88,7 +179,11 @@ function TurnView({
           />
         )}
         {canAnalyze && turn.sql && result && !turn.busy && (
-          <PlanPanel key={`plan ${turn.sql}`} sql={turn.sql} question={turn.question} />
+          <PlanPanel
+            key={`plan ${turn.sql}`}
+            sql={turn.sql}
+            question={turn.question}
+          />
         )}
       </div>
     </article>
@@ -118,7 +213,9 @@ function useGlide(started: boolean) {
   }, [started]);
 
   function remember() {
-    before.current = [box, avatar].map((ref) => ref.current?.getBoundingClientRect());
+    before.current = [box, avatar].map((ref) =>
+      ref.current?.getBoundingClientRect(),
+    );
   }
   return [box, avatar, remember] as const;
 }
@@ -166,13 +263,24 @@ export function Chat({
   }, [celebrating]);
 
   function update(id: number, changes: Partial<Turn>) {
-    setTurns((all) => all.map((turn) => (turn.id === id ? { ...turn, ...changes } : turn)));
+    setTurns((all) =>
+      all.map((turn) => (turn.id === id ? { ...turn, ...changes } : turn)),
+    );
   }
 
   function addTurn(text: string, sql: string | null) {
     if (!started) rememberPlace();
     const id = nextId.current++;
-    const turn = { id, question: text, busy: true, sql, result: null, proposal: null, error: null };
+    const turn = {
+      id,
+      question: text,
+      busy: true,
+      sql,
+      result: null,
+      parts: null,
+      proposal: null,
+      error: null,
+    };
     setTurns((all) => [...all, turn]);
     return id;
   }
@@ -181,7 +289,7 @@ export function Chat({
     id: number,
     text: string,
     sql: string | null,
-    request: () => Promise<QueryResult | RuleProposal>,
+    request: () => Promise<QueryResult | MultiResult | RuleProposal>,
   ) {
     const asked = conversation.current;
     setCelebrating(false);
@@ -190,6 +298,24 @@ export function Chat({
       if (asked === conversation.current) setCelebrating(true);
       if ("rule" in result) {
         update(id, { busy: false, proposal: result });
+        return;
+      }
+      if ("parts" in result) {
+        update(id, {
+          busy: false,
+          parts: result.parts,
+          sql: null,
+          error: null,
+        });
+        const worked = result.parts.filter((p) => p.result);
+        if (worked.length > 0) {
+          addToHistory(
+            databaseName,
+            text,
+            worked.map((p) => p.sql).join(";\n\n"),
+            worked,
+          );
+        }
         return;
       }
       update(id, { busy: false, result, sql: result.sql, error: null });
@@ -209,7 +335,9 @@ export function Chat({
     if (busy) return;
     // La última respuesta da contexto a preguntas como «¿y en Heredia?»
     const last = turns.findLast((turn) => turn.result && turn.sql);
-    const previous = last?.sql ? { question: last.question, sql: last.sql } : null;
+    const previous = last?.sql
+      ? { question: last.question, sql: last.sql }
+      : null;
     setQuestion("");
     run(addTurn(text, null), text, null, () => askQuestion(text, previous));
   }
@@ -223,6 +351,9 @@ export function Chat({
       setCelebrating(false);
     } else if (busy) {
       setQuestion(request.question);
+    } else if (request.parts) {
+      const { question: text, parts } = request;
+      run(addTurn(text, null), text, null, () => runParts(text, parts));
     } else if (request.sql !== null) {
       const { question: text, sql } = request;
       run(addTurn(text, sql), text, sql, () => executeSql(sql, text));
@@ -232,6 +363,51 @@ export function Chat({
   });
   useEffect(() => chatHandoff.receive((request) => onRequest(request)), []);
 
+  /** Desde Recientes: cada parte se corre tal cual, sin la IA. */
+  async function runParts(
+    text: string,
+    parts: PartSql[],
+  ): Promise<MultiResult> {
+    const settled = await Promise.allSettled(
+      parts.map((p) => executeSql(p.sql, text)),
+    );
+    return {
+      parts: parts.map((part, index) => {
+        const outcome = settled[index];
+        return outcome.status === "fulfilled"
+          ? { ...part, result: outcome.value, error: null }
+          : {
+              ...part,
+              result: null,
+              error:
+                outcome.reason instanceof QueryError
+                  ? outcome.reason.message
+                  : "Ocurrió un error inesperado.",
+            };
+      }),
+    };
+  }
+
+  /** El SQL editado de una parte se corre solo, y reemplaza esa parte. */
+  async function runPart(turn: Turn, index: number, sql: string) {
+    if (busy || !turn.parts) return;
+    update(turn.id, { busy: true });
+    const [part] = (
+      await runParts(turn.question, [{ title: turn.parts[index].title, sql }])
+    ).parts;
+    setTurns((all) =>
+      all.map((t) =>
+        t.id === turn.id && t.parts
+          ? {
+              ...t,
+              busy: false,
+              parts: t.parts.map((p, i) => (i === index ? part : p)),
+            }
+          : t,
+      ),
+    );
+  }
+
   function runEdited(turn: Turn, sql: string) {
     if (busy) return;
     update(turn.id, { busy: true, error: null });
@@ -240,7 +416,10 @@ export function Chat({
 
   const avatar = (
     <span ref={avatarRef} aria-hidden className="block shrink-0">
-      <AvatarPixel size={AVATAR_SIZE} state={busy ? "thinking" : celebrating ? "done" : "idle"} />
+      <AvatarPixel
+        size={AVATAR_SIZE}
+        state={busy ? "thinking" : celebrating ? "done" : "idle"}
+      />
     </span>
   );
 
@@ -263,6 +442,7 @@ export function Chat({
                   // El análisis de planes solo está hecho para PostgreSQL
                   canAnalyze={database?.engine === "postgresql"}
                   onRun={(sql) => runEdited(turn, sql)}
+                  onRunPart={(index, sql) => runPart(turn, index, sql)}
                 />
               </div>
             ))}
@@ -280,7 +460,10 @@ export function Chat({
           {started && (
             <>
               {/* Tapa lo que pasa por debajo, desde donde terminan las esquinas de la caja */}
-              <div aria-hidden className="absolute -inset-x-4 bottom-0 top-6 -z-10 bg-surface" />
+              <div
+                aria-hidden
+                className="absolute -inset-x-4 bottom-0 top-6 -z-10 bg-surface"
+              />
               {/* La respuesta se desvanece antes de llegar al avatar */}
               <div
                 aria-hidden
@@ -291,7 +474,9 @@ export function Chat({
           {/* Las respuestas usan todo el ancho; la caja no */}
           <div ref={boxRef} className="relative mx-auto max-w-3xl">
             {started && (
-              <div className="pointer-events-none absolute bottom-full left-3 -mb-px">{avatar}</div>
+              <div className="pointer-events-none absolute bottom-full left-3 -mb-px">
+                {avatar}
+              </div>
             )}
             <QuestionBox
               value={question}
@@ -303,7 +488,7 @@ export function Chat({
             />
             <div className="mt-1.5 flex min-h-8 px-2">
               <Suspense>
-                <DatabaseSelect />
+                <DatabaseSelect placement="down" />
               </Suspense>
             </div>
           </div>
@@ -328,7 +513,8 @@ export function Chat({
               ))}
             </ul>
             <p className="mt-5 text-center text-sm text-muted text-balance">
-              También podés enseñarle tus criterios: dictáselos acá o cargalos en Reglas.
+              También podés enseñarle tus criterios: dictáselos acá o cargalos
+              en Reglas.
             </p>
           </section>
         )}

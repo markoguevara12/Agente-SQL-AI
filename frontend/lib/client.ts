@@ -1,8 +1,11 @@
 import type {
   ConnectionDraft,
+  ConnectionList,
   ConnectionTest,
+  Database,
   DatabaseSchema,
   Execution,
+  MultiResult,
   Explanation,
   PlanAnalysis,
   Proposal,
@@ -12,12 +15,19 @@ import type {
   RuleProposal,
   SavedConnection,
 } from "./types";
+import { DATABASE_COOKIE } from "./database-cookie";
+
+const ONE_YEAR = 60 * 60 * 24 * 365;
 
 export class QueryError extends Error {
   readonly sql: string | null;
   readonly status: number | null;
 
-  constructor(message: string, sql: string | null = null, status: number | null = null) {
+  constructor(
+    message: string,
+    sql: string | null = null,
+    status: number | null = null,
+  ) {
     super(message);
     this.sql = sql;
     this.status = status;
@@ -27,7 +37,7 @@ export class QueryError extends Error {
 export const messageOf = (error: unknown) =>
   error instanceof QueryError ? error.message : "Ocurrió un error inesperado.";
 
-function post<T>(path: string, body: unknown, adminKey?: string) {
+function post<T>(path: string, body: unknown, adminKey?: string | null) {
   return send<T>("POST", path, body, adminKey);
 }
 
@@ -35,7 +45,7 @@ async function send<T>(
   method: string,
   path: string,
   body?: unknown,
-  adminKey?: string,
+  adminKey?: string | null,
 ): Promise<T> {
   let response: Response;
   try {
@@ -55,16 +65,27 @@ async function send<T>(
   if (response.ok && data) return data;
 
   const detail = data?.detail;
-  if (typeof detail === "string") throw new QueryError(detail, null, response.status);
+  if (typeof detail === "string")
+    throw new QueryError(detail, null, response.status);
   if (typeof detail?.message === "string") {
     throw new QueryError(detail.message, detail.sql ?? null, response.status);
   }
   // Validación del backend: los mensajes propios llegan con este prefijo
-  const invalid = Array.isArray(detail) ? detail.find((item) => item?.type === "value_error") : null;
+  const invalid = Array.isArray(detail)
+    ? detail.find((item) => item?.type === "value_error")
+    : null;
   if (invalid) {
-    throw new QueryError(invalid.msg.replace("Value error, ", ""), null, response.status);
+    throw new QueryError(
+      invalid.msg.replace("Value error, ", ""),
+      null,
+      response.status,
+    );
   }
-  throw new QueryError("No se pudo completar el pedido.", null, response.status);
+  throw new QueryError(
+    "No se pudo completar el pedido.",
+    null,
+    response.status,
+  );
 }
 
 export function readSchema() {
@@ -75,7 +96,10 @@ export function askQuestion(
   question: string,
   previous: { question: string; sql: string } | null,
 ) {
-  return post<QueryResult | RuleProposal>("/api/ask", { question, previous });
+  return post<QueryResult | MultiResult | RuleProposal>("/api/ask", {
+    question,
+    previous,
+  });
 }
 
 export function executeSql(sql: string, question: string) {
@@ -83,7 +107,10 @@ export function executeSql(sql: string, question: string) {
 }
 
 export function explainTable(name: string) {
-  return post<Explanation>(`/api/tables/${encodeURIComponent(name)}/explain`, {});
+  return post<Explanation>(
+    `/api/tables/${encodeURIComponent(name)}/explain`,
+    {},
+  );
 }
 
 export function analyzePlan(sql: string, question: string) {
@@ -110,49 +137,101 @@ export function checkAdminKey(key: string) {
   return post<{ enabled: boolean }>("/api/admin/session", {}, key);
 }
 
-export function createProposal(key: string, request: string, sql: string | null) {
-  return post<Proposal>("/api/admin/proposals", { request, sql }, key);
+export function readAdminDatabases(key: string) {
+  return send<Database[]>("GET", "/api/admin/databases", undefined, key);
+}
+
+const proposalPath = (base: string, rest = "") =>
+  `/api/admin/proposals${rest}?base=${encodeURIComponent(base)}`;
+
+export function createProposal(
+  key: string,
+  base: string,
+  request: string,
+  sql: string | null,
+) {
+  return post<Proposal>(proposalPath(base), { request, sql }, key);
 }
 
 export function approveProposal(
   key: string,
+  base: string,
   id: string,
   approval: { approved_by: string; confirmation: string },
 ) {
-  return post<Execution>(`/api/admin/proposals/${id}/approve`, approval, key);
+  return post<Execution>(proposalPath(base, `/${id}/approve`), approval, key);
 }
 
-export function rejectProposal(key: string, id: string) {
-  return post<void>(`/api/admin/proposals/${id}/reject`, {}, key);
+export function rejectProposal(key: string, base: string, id: string) {
+  return post<void>(proposalPath(base, `/${id}/reject`), {}, key);
 }
 
-const CONNECTIONS = "/api/admin/connections";
-const connectionPath = (name: string) => `${CONNECTIONS}/${encodeURIComponent(name)}`;
+// Las conexiones de solo lectura no necesitan clave; las que pueden escribir, sí
+type Key = string | null;
+const CONNECTIONS = "/api/connections";
+const connectionPath = (name: string) =>
+  `${CONNECTIONS}/${encodeURIComponent(name)}`;
 
-export function readConnections(key: string) {
-  return send<SavedConnection[]>("GET", CONNECTIONS, undefined, key);
+export function readConnections(key: Key) {
+  return send<ConnectionList>("GET", CONNECTIONS, undefined, key);
 }
 
 /** Revisa una conexión guardada. */
-export function checkConnection(key: string, name: string) {
-  return send<ConnectionTest>("GET", `${connectionPath(name)}/status`, undefined, key);
+export function checkConnection(key: Key, name: string) {
+  return send<ConnectionTest>(
+    "GET",
+    `${connectionPath(name)}/status`,
+    undefined,
+    key,
+  );
 }
 
 /** Prueba lo escrito sin guardarlo. Con nombre, puede usar la contraseña guardada. */
-export function testConnection(key: string, connection: ConnectionDraft, name: string | null) {
+export function testConnection(
+  key: Key,
+  connection: ConnectionDraft,
+  name: string | null,
+) {
   return post<ConnectionTest>(`${CONNECTIONS}/test`, { connection, name }, key);
 }
 
-export function saveConnection(key: string, connection: ConnectionDraft, name: string | null) {
+/** `adminOnly` acepta un usuario que puede escribir. Quien decide es el backend. */
+export function saveConnection(
+  key: Key,
+  connection: ConnectionDraft,
+  name: string | null,
+  adminOnly: boolean,
+) {
+  const body = { ...connection, admin_only: adminOnly };
   return name
-    ? send<SavedConnection>("PUT", connectionPath(name), connection, key)
-    : post<SavedConnection>(CONNECTIONS, connection, key);
+    ? send<SavedConnection>("PUT", connectionPath(name), body, key)
+    : post<SavedConnection>(CONNECTIONS, body, key);
 }
 
-export function setConnectionActive(key: string, name: string, on: boolean) {
-  return send<SavedConnection>("PUT", `${connectionPath(name)}/active`, { on }, key);
+export function setConnectionActive(key: Key, name: string, on: boolean) {
+  return send<SavedConnection>(
+    "PUT",
+    `${connectionPath(name)}/active`,
+    { on },
+    key,
+  );
 }
 
-export function setConnectionMcp(key: string, name: string, on: boolean) {
-  return send<SavedConnection>("PUT", `${connectionPath(name)}/mcp`, { on }, key);
+/** Encenderlo pide la clave; apagarlo, no. */
+/**
+ * Pasa a esa base y la recuerda en este navegador. El backend cierra las conexiones de las
+ * demás, que quedan en pausa sin borrar nada. Después hay que recargar la página.
+ */
+export async function switchDatabase(name: string) {
+  await post<Database>(`${connectionPath(name)}/use`, {});
+  document.cookie = `${DATABASE_COOKIE}=${encodeURIComponent(name)}; path=/; max-age=${ONE_YEAR}; samesite=lax`;
+}
+
+export function setConnectionMcp(key: Key, name: string, on: boolean) {
+  return send<SavedConnection>(
+    "PUT",
+    `${connectionPath(name)}/mcp`,
+    { on },
+    key,
+  );
 }

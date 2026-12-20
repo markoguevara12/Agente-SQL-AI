@@ -9,13 +9,13 @@ from app.agent.llm import ErrorIA, LimiteIA
 from app.agent.plan_analyzer import analizar
 from app.agent.presentation import Formato, presentar
 from app.agent.rules import ReglaNoEntendida
-from app.agent.service import ErrorConsulta, ejecutar_editado, responder
+from app.agent.service import ErrorConsulta, Respuestas, ejecutar_editado, responder
 from app.agent.sql_generator import Anterior, PreguntaSinRespuesta
 from app.api.errors import http_error
 from app.api.rules import ReglasDep, RuleBook, a_libro
 from app.api.status import BaseDep, sin_conexion
 from app.config import get_settings
-from app.db.bases import Perfil
+from app.db.bases import Base, Perfil
 from app.db.descripciones import DescripcionesInvalidas
 from app.db.engine import get_app_engine
 from app.db.executor import Resultado
@@ -81,6 +81,19 @@ class QueryResponse(BaseModel):
     kpis: list[list[Kpi]]  # por columna
 
 
+class PartResponse(BaseModel):
+    """Una consulta de una pregunta de varias partes. Si falló, result va vacío y error dice por qué."""
+
+    title: str | None
+    sql: str
+    result: QueryResponse | None
+    error: str | None
+
+
+class MultiResponse(BaseModel):
+    parts: list[PartResponse]
+
+
 class RuleDraft(BaseModel):
     type: str
     value: float
@@ -137,7 +150,7 @@ def a_respuesta(sql: str, resultado: Resultado, perfil: Perfil) -> QueryResponse
     )
 
 
-def traducir_errores(accion: Callable[[], T]) -> T:
+def traducir_errores(accion: Callable[[], T], base: Base) -> T:
     """Ejecuta la acción y traduce sus errores a códigos HTTP."""
     try:
         return accion()
@@ -154,20 +167,26 @@ def traducir_errores(accion: Callable[[], T]) -> T:
     except DescripcionesInvalidas as error:
         raise http_error(500, str(error)) from error
     except DBAPIError as error:
-        raise sin_conexion(error) from error
+        raise sin_conexion(error, base.perfil.etiqueta) from error
 
 
 @router.post("/ask")
 def ask(
     body: AskRequest, base: BaseDep, auditar: AuditorDep, reglas: ReglasDep
-) -> QueryResponse | RuleProposal:
+) -> QueryResponse | MultiResponse | RuleProposal:
     anterior = Anterior(body.previous.question, body.previous.sql) if body.previous else None
-    respuesta = traducir_errores(lambda: responder(body.question, base, auditar, anterior, reglas))
+    respuesta = traducir_errores(
+        lambda: responder(body.question, base, auditar, anterior, reglas), base)
     if isinstance(respuesta, ReglaNueva):
         return RuleProposal(
             rule=RuleDraft(type=respuesta.tipo, value=respuesta.valor, group=respuesta.grupo,
                            code=respuesta.codigo, patterns=respuesta.patrones),
             book=a_libro(reglas))
+    if isinstance(respuesta, Respuestas):
+        return MultiResponse(parts=[
+            PartResponse(title=p.titulo, sql=p.sql, error=p.error,
+                         result=p.resultado and a_respuesta(p.sql, p.resultado, base.perfil))
+            for p in respuesta.partes])
     return a_respuesta(respuesta.sql, respuesta.resultado, base.perfil)
 
 
@@ -175,14 +194,14 @@ def ask(
 def execute(body: ExecuteRequest, base: BaseDep, auditar: AuditorDep) -> QueryResponse:
     """Corre SQL editado por el usuario. No usa la IA."""
     respuesta = traducir_errores(
-        lambda: ejecutar_editado(body.sql, body.question, base, auditar))
+        lambda: ejecutar_editado(body.sql, body.question, base, auditar), base)
     return a_respuesta(respuesta.sql, respuesta.resultado, base.perfil)
 
 
 @router.post("/plan")
 def plan(body: ExecuteRequest, base: BaseDep, auditar: AuditorDep) -> PlanResponse:
     """Explica por qué tarda una consulta y sugiere un índice si ayuda."""
-    analisis = traducir_errores(lambda: analizar(body.sql, body.question, base, auditar))
+    analisis = traducir_errores(lambda: analizar(body.sql, body.question, base, auditar), base)
     return PlanResponse(
         explanation=analisis.explicacion,
         total_ms=analisis.total_ms,

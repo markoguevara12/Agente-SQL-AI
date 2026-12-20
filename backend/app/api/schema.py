@@ -44,7 +44,7 @@ def _leer(base: Base) -> tuple[Tabla, ...]:
     try:
         return leer_esquema(base)
     except DBAPIError as error:
-        raise sin_conexion(error) from error
+        raise sin_conexion(error, base.perfil.etiqueta) from error
     except DescripcionesInvalidas as error:
         raise http_error(500, str(error)) from error
 

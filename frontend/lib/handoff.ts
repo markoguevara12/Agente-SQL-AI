@@ -1,3 +1,5 @@
+import type { PartSql } from "./types";
+
 // Lleva un pedido de una parte de la app a otra. No va en la URL para que un enlace
 // compartido o una recarga no gasten consultas de la IA.
 function createHandoff<T>() {
@@ -24,8 +26,11 @@ function createHandoff<T>() {
 
 export type ChatRequest =
   | { kind: "new" }
-  /** Con sql, se ejecuta tal cual, sin pasar por la IA. */
-  | { kind: "ask"; question: string; sql: string | null };
+  /** Con sql, se ejecuta tal cual, sin pasar por la IA. Con parts, cada una por separado. */
+  | { kind: "ask"; question: string; sql: string | null; parts?: PartSql[] };
 
 export const chatHandoff = createHandoff<ChatRequest>();
-export const proposalHandoff = createHandoff<{ request: string; sql: string }>();
+export const proposalHandoff = createHandoff<{
+  request: string;
+  sql: string;
+}>();

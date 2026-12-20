@@ -78,9 +78,11 @@ Regla base: la IA propone y una persona aprueba. Nada con riesgo se ejecuta sin 
 - Dialecto por motor: el prompt indica el motor para generar SQL correcto (FETCH FIRST en Oracle, LIMIT en PostgreSQL y MySQL, TOP en SQL Server).
 - Archivo YAML de descripciones por base para explicar tablas o columnas con nombres poco claros.
 - Perfiles de conexión: nombre, cadena de conexión, modo permitido y archivo de descripciones.
-- Pantalla Conexiones, con la clave de administrador: probar, agregar, editar, desactivar y habilitar para MCP. Decisiones:
-  - Solo se admiten usuarios de solo lectura. La prueba lee sus permisos del catálogo, sin intentar escribir; si sobran, muestra cuáles y cómo crear uno correcto.
-  - Las bases agregadas ahí son siempre de modo consulta.
+- Pantalla Conexiones, siempre en el menú: probar, agregar, editar, desactivar y habilitar para MCP. Decisiones:
+  - La prueba lee los permisos del usuario del catálogo, sin intentar escribir, y el servidor decide con eso el modo.
+  - Usuario de solo lectura: la base se usa en modo consulta y no pide clave. Habilitar MCP sí la pide; si la conexión pasa a apuntar a otra base, MCP se apaga.
+  - Usuario que puede escribir: solo para el modo administrador (`perfiles.solo_administrador`), con la clave. No existe para el modo consulta, las reglas ni MCP, y sin la clave tampoco aparece en la lista.
+  - La escritura es solo en PostgreSQL por ahora: en Oracle y MySQL un CREATE, ALTER o DROP no se puede deshacer, y en SQL Server falta calcular el impacto. Tampoco se aceptan superusuarios.
   - Se desactivan en lugar de borrarse, para conservar sus reglas.
   - Fuera de esta máquina se exige conexión cifrada en PostgreSQL, MySQL y SQL Server. En Oracle la pantalla avisa que va sin cifrar.
 - Servidor MCP con herramientas: listar bases, ver esquema, generar SQL y ejecutar consulta, con la misma validación, usuario de solo lectura y auditoría que la web. Decisiones:

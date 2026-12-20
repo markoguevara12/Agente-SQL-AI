@@ -1,8 +1,10 @@
 "use client";
 
 import { useId, useState, type FormEvent, type ReactNode } from "react";
-import { saveConnection, testConnection } from "@/lib/client";
+import { setAdminKey } from "@/lib/admin-key";
+import { messageOf, QueryError, saveConnection, testConnection } from "@/lib/client";
 import {
+  canSkipEncryption,
   EMPTY_CONNECTION,
   ENGINES,
   hasSchema,
@@ -42,7 +44,9 @@ function Field({
 export function TestReport({ result }: { result: ConnectionTest }) {
   return (
     <div className="text-sm">
-      <p className={result.ok ? "text-good" : "text-danger"}>{result.message}</p>
+      <p className={result.ok ? "text-good" : result.admin_only ? "status-wait" : "text-danger"}>
+        {result.message}
+      </p>
       {result.notice && <p className="mt-1 text-muted">{result.notice}</p>}
       {result.excess.length > 0 && (
         <ul className="mt-2 list-disc space-y-1 pl-5">
@@ -65,28 +69,34 @@ export function TestReport({ result }: { result: ConnectionTest }) {
 
 export function ConnectionForm({
   adminKey,
+  adminEnabled,
+  demo,
   connection,
   onSaved,
   onCancel,
-  onFailure,
 }: {
-  adminKey: string;
+  adminKey: string | null;
+  adminEnabled: boolean;
+  /** Versión pública: se ve, pero no prueba ni guarda. */
+  demo: boolean;
   /** La que se edita, o null si es nueva. */
   connection: SavedConnection | null;
   onSaved: (connection: SavedConnection) => void;
   onCancel: () => void;
-  /** Devuelve el mensaje, o null si hay que volver a pedir la clave de administrador. */
-  onFailure: (failure: unknown) => string | null;
 }) {
   const [draft, setDraft] = useState(connection ? toDraft(connection) : EMPTY_CONNECTION);
   const [busy, setBusy] = useState<"test" | "save" | null>(null);
   const [test, setTest] = useState<ConnectionTest | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [typedKey, setTypedKey] = useState("");
 
   const name = connection?.name ?? null;
   const passwordRequired = needsPassword(draft, connection);
   // El modo administrador usa esta base con otra contraseña: no puede cambiar de destino
   const fixed = connection?.admin ?? false;
+  // Un usuario que puede escribir solo se acepta para administrar, y con la clave
+  const forAdmin = (test?.admin_only ?? false) && adminEnabled && !fixed;
+  const ready = (test?.ok ?? false) || forAdmin;
 
   function change(next: Partial<ConnectionDraft>) {
     setDraft({ ...draft, ...next });
@@ -97,18 +107,25 @@ export function ConnectionForm({
   // Primero se prueba. Con la prueba aprobada, el mismo botón guarda
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    const tested = test?.ok ?? false;
-    setBusy(tested ? "save" : "test");
+    const key = adminKey ?? (typedKey || null);
+    setBusy(ready ? "save" : "test");
     setError(null);
     try {
-      if (tested) {
-        onSaved(await saveConnection(adminKey, draft, name));
+      if (ready) {
+        const saved = await saveConnection(key, draft, name, forAdmin);
+        if (forAdmin) setAdminKey(key);
+        onSaved(saved);
         return;
       }
-      setTest(await testConnection(adminKey, draft, name));
+      setTest(await testConnection(key, draft, name));
     } catch (failure) {
-      setTest(null);
-      setError(onFailure(failure));
+      if (failure instanceof QueryError && failure.status === 401) {
+        setAdminKey(null); // se vuelve a pedir acá mismo, sin perder la prueba
+        setTypedKey("");
+      } else {
+        setTest(null);
+      }
+      setError(messageOf(failure));
     }
     setBusy(null);
   }
@@ -280,6 +297,26 @@ export function ConnectionForm({
             </select>
           )}
         </Field>
+        {canSkipEncryption(draft) && (
+          <div className="sm:col-span-6">
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={draft.unencrypted}
+                onChange={(event) => change({ unencrypted: event.target.checked })}
+                className="mt-0.5 size-4 shrink-0"
+              />
+              <span>
+                Acepto conectar sin cifrar
+                <span className="block text-xs text-muted">
+                  {draft.engine === "sqlserver"
+                    ? "Acepta el certificado del servidor sin verificarlo. Solo en una red de confianza."
+                    : "Si el servidor no ofrece cifrado, la contraseña y los resultados viajan legibles. Solo en una red de confianza."}
+                </span>
+              </span>
+            </label>
+          </div>
+        )}
       </fieldset>
       {fixed && (
         <p className="mt-4 text-sm text-muted">
@@ -288,17 +325,51 @@ export function ConnectionForm({
         </p>
       )}
 
+
       <div aria-live="polite" className="mt-4 empty:hidden">
         {busy === "test" && <p className="text-sm text-muted">Probando la conexión…</p>}
         {busy === "save" && <p className="text-sm text-muted">Guardando y leyendo el esquema…</p>}
         {!busy && error && <p className="text-sm text-danger">{error}</p>}
         {!busy && test && <TestReport result={test} />}
+        {!busy && test?.admin_only && (
+          <p className="mt-3 text-sm">
+            {fixed
+              ? "Esta base ya permite administrar con otro usuario. Para las consultas tiene que quedar uno de solo lectura."
+              : adminEnabled
+                ? "Se puede guardar solo para el modo administrador: no va a aparecer en Preguntar, Explorar, Reglas ni MCP, y cada cambio va a pedir tu aprobación."
+                : "Solo se puede usar en el modo administrador, que está desactivado. Para activarlo, poné ADMIN_ENABLED=true y una ADMIN_KEY en el archivo .env, y reiniciá el backend."}
+          </p>
+        )}
       </div>
 
+      {forAdmin && !adminKey && (
+        <div className="mt-4 max-w-sm">
+          <label htmlFor="connection-admin-key" className="mb-1 block text-sm">
+            Clave de administrador
+          </label>
+          <input
+            id="connection-admin-key"
+            type="password"
+            autoComplete="off"
+            required
+            disabled={busy !== null}
+            value={typedKey}
+            onChange={(event) => setTypedKey(event.target.value)}
+            className="field"
+          />
+        </div>
+      )}
+      {demo && <p className="mt-4 text-sm text-muted">Disponible en la versión local.</p>}
+
       <div className="mt-4 flex flex-wrap gap-2">
-        <button type="submit" disabled={busy !== null} className="button-primary">
-          {test?.ok ? "Guardar" : "Probar conexión"}
+        <button type="submit" disabled={demo || busy !== null} className="button-primary">
+          {forAdmin ? "Guardar solo para administrar" : ready ? "Guardar" : "Probar conexión"}
         </button>
+        {demo && (
+          <button type="button" disabled className="button-primary">
+            Guardar
+          </button>
+        )}
         <button type="button" disabled={busy !== null} onClick={onCancel} className="button-quiet">
           Cancelar
         </button>

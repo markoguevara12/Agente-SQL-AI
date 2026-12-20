@@ -7,11 +7,12 @@ import {
   approveProposal,
   createProposal,
   messageOf,
+  readAdminDatabases,
   QueryError,
   rejectProposal,
 } from "@/lib/client";
 import { proposalHandoff } from "@/lib/handoff";
-import type { Execution, Proposal } from "@/lib/types";
+import type { Database, Execution, Proposal } from "@/lib/types";
 import { KeyForm } from "./key-form";
 import { ResultTable } from "./result-table";
 import { SqlCode } from "./sql-code";
@@ -145,14 +146,32 @@ function OutcomeView({ outcome }: { outcome: Outcome }) {
   );
 }
 
-export function AdminPanel() {
+/** `current` es la base elegida en el menú. Acá se puede elegir otra, aun las que no consultan. */
+export function AdminPanel({ current }: { current: string | null }) {
   const key = useAdminKey();
+  const [databases, setDatabases] = useState<Database[] | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
   const [request, setRequest] = useState("");
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [approver, setApprover] = useState("");
   const [outcomes, setOutcomes] = useState<Outcome[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const available = (name: string | null) => databases?.some((item) => item.name === name);
+  const base = available(chosen)
+    ? chosen
+    : available(current)
+      ? current
+      : (databases?.[0]?.name ?? null);
+
+  useEffect(() => {
+    if (!key) return;
+    readAdminDatabases(key).then(setDatabases, (failure) => {
+      if (failure instanceof QueryError && failure.status === 401) setAdminKey(null);
+      else setError(messageOf(failure));
+    });
+  }, [key]);
 
   /** Devuelve el mensaje del error, o null si hay que volver a pedir la clave. */
   function failed(failure: unknown) {
@@ -163,13 +182,13 @@ export function AdminPanel() {
     return messageOf(failure);
   }
 
-  async function propose(currentKey: string, text: string, sql: string | null) {
+  async function propose(currentKey: string, target: string, text: string, sql: string | null) {
     setBusy(true);
     setError(null);
     try {
-      const next = await createProposal(currentKey, text, sql);
+      const next = await createProposal(currentKey, target, text, sql);
       // La anterior ya no se va a usar: queda registrada como rechazada
-      if (proposal) rejectProposal(currentKey, proposal.id).catch(() => {});
+      if (proposal && base) rejectProposal(currentKey, base, proposal.id).catch(() => {});
       setProposal(next);
       setRequest("");
     } catch (failure) {
@@ -201,23 +220,64 @@ export function AdminPanel() {
 
   // Índice sugerido en el chat. Si todavía no se entró, espera a la clave.
   const onHandoff = useEffectEvent((pending: { request: string; sql: string }) => {
-    if (key) propose(key, pending.request, pending.sql);
+    if (!key || !current) return;
+    setChosen(current); // el chat trabaja con la base del menú
+    propose(key, current, pending.request, pending.sql);
   });
+  const ready = key !== null && databases !== null;
   useEffect(() => {
-    if (key) return proposalHandoff.receive((pending) => onHandoff(pending));
-  }, [key]);
+    if (ready) return proposalHandoff.receive((pending) => onHandoff(pending));
+  }, [ready]);
 
   if (!key) return <KeyForm />;
+  if (!databases || !base) {
+    return (
+      <p role={error ? "alert" : undefined} className={error ? "text-danger" : "text-muted"}>
+        {error ??
+          (databases
+            ? "No hay ninguna base para administrar. Agregá en Conexiones una de PostgreSQL con un usuario que pueda escribir."
+            : "Cargando…")}
+      </p>
+    );
+  }
+
+  function choose(next: string) {
+    // La propuesta pendiente era para la otra base: queda registrada como rechazada
+    if (key && base && proposal) rejectProposal(key, base, proposal.id).catch(() => {});
+    setProposal(null);
+    setError(null);
+    setChosen(next);
+  }
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     const text = request.trim();
-    if (key && !busy && text.length >= 3) propose(key, text, null);
+    if (key && base && !busy && text.length >= 3) propose(key, base, text, null);
   }
 
   return (
     <div className="mt-6 grid gap-x-12 gap-y-10 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <div>
+        {databases.length > 1 && (
+          <div className="mb-4">
+            <label htmlFor="admin-base" className="mb-1 block font-medium">
+              Base
+            </label>
+            <select
+              id="admin-base"
+              disabled={busy}
+              value={base}
+              onChange={(event) => choose(event.target.value)}
+              className="field"
+            >
+              {databases.map(({ name, label }) => (
+                <option key={name} value={name}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <form onSubmit={handleSubmit}>
           <label htmlFor="request" className="mb-1 block font-medium">
             ¿Qué querés cambiar?
@@ -257,7 +317,7 @@ export function AdminPanel() {
               close(async (currentKey, current) => ({
                 proposal: current,
                 status: "done",
-                execution: await approveProposal(currentKey, current.id, {
+                execution: await approveProposal(currentKey, base, current.id, {
                   approved_by: approver,
                   confirmation,
                 }),
@@ -265,11 +325,11 @@ export function AdminPanel() {
             }
             onReject={() =>
               close(async (currentKey, current) => {
-                await rejectProposal(currentKey, current.id);
+                await rejectProposal(currentKey, base, current.id);
                 return { proposal: current, status: "rejected" };
               })
             }
-            onEdit={(sql) => propose(key, proposal.request, sql)}
+            onEdit={(sql) => propose(key, base, proposal.request, sql)}
           />
         )}
 

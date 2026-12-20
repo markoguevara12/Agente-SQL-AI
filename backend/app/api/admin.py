@@ -1,25 +1,57 @@
 from collections.abc import Callable
 from typing import Annotated, TypeVar
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, StringConstraints
 from sqlalchemy import Engine
+from sqlalchemy.exc import DBAPIError
 
 from app.agent.admin import (
     ConfirmacionIncorrecta, PropuestaInvalida, aprobar, proponer, rechazar,
 )
-from app.api.ask import AuditorDep, QueryResponse, Question, Sql, a_respuesta, traducir_errores
+from app.api.ask import QueryResponse, Question, Sql, a_respuesta, traducir_errores
 from app.api.errors import http_error
-from app.api.status import BaseDep
+from app.api.status import DatabaseInfo, describir, elegir_base, sin_conexion
 from app.config import get_settings
-from app.db.engine import get_admin_engine
+from app.db.bases import Base, Perfil, listar_perfiles
+from app.db.engine import get_admin_engine, get_app_engine
 from app.security.admin_access import exigir_administrador
+from app.security.audit import Auditor, crear_auditor
 
 publico = APIRouter(prefix="/admin")
 router = APIRouter(prefix="/admin", dependencies=[Depends(exigir_administrador)])
 
 
+def get_admin_perfiles(app: Annotated[Engine, Depends(get_app_engine)]) -> list[Perfil]:
+    """Todas, también las que el modo consulta no ve."""
+    try:
+        return listar_perfiles(app, administrar=True)
+    except DBAPIError as error:
+        raise sin_conexion(error) from error
+
+
+AdminPerfiles = Annotated[list[Perfil], Depends(get_admin_perfiles)]
+
+
+def get_admin_base(
+    perfiles: AdminPerfiles, base: Annotated[str | None, Query(max_length=40)] = None
+) -> Base:
+    return elegir_base(perfiles, base)
+
+
+BaseDep = Annotated[Base, Depends(get_admin_base)]
+
+
+def get_admin_auditor(base: BaseDep) -> Auditor:
+    return crear_auditor(get_app_engine(), base.perfil.nombre, "web")
+
+
+AuditorDep = Annotated[Auditor, Depends(get_admin_auditor)]
+
+
 def engine_de_administrador(base: BaseDep) -> Engine:
+    if base.perfil.solo_administrador:
+        return base.engine  # su propio usuario puede escribir
     if base.perfil.modo != "administrador":
         raise http_error(403, f"{base.perfil.etiqueta} solo permite el modo consulta.")
     return get_admin_engine(base.perfil)
@@ -66,9 +98,9 @@ class ExecutionResponse(BaseModel):
     result: QueryResponse | None
 
 
-def _traducir(accion: Callable[[], T]) -> T:
+def _traducir(accion: Callable[[], T], base: Base) -> T:
     try:
-        return traducir_errores(accion)
+        return traducir_errores(accion, base)
     except ConfirmacionIncorrecta as error:
         raise http_error(422, str(error)) from error
     except PropuestaInvalida as error:
@@ -86,11 +118,17 @@ def session() -> AdminStatus:
     return AdminStatus(enabled=True)
 
 
+@router.get("/databases")
+def databases(perfiles: AdminPerfiles) -> list[DatabaseInfo]:
+    """Las que se pueden administrar."""
+    return describir([p for p in perfiles if p.solo_administrador or p.modo == "administrador"])
+
+
 @router.post("/proposals")
 def create(
     body: ProposalRequest, lectura: BaseDep, admin: AdminEngine, auditar: AuditorDep
 ) -> ProposalResponse:
-    p = _traducir(lambda: proponer(body.request, body.sql, lectura, admin, auditar))
+    p = _traducir(lambda: proponer(body.request, body.sql, lectura, admin, auditar), lectura)
     return ProposalResponse(
         id=p.id, request=p.pedido, sql=p.operacion.sql, kind=p.operacion.tipo,
         tables=sorted({*p.operacion.tablas, *p.operacion.objetivos}),
@@ -107,7 +145,7 @@ def approve(
     auditar: AuditorDep,
 ) -> ExecutionResponse:
     e = _traducir(lambda: aprobar(proposal_id, body.approved_by, body.confirmation, lectura,
-                                  admin, auditar))
+                                  admin, auditar), lectura)
     return ExecutionResponse(
         affected_rows=e.filas_afectadas, duration_ms=e.duracion_ms,
         result=a_respuesta("", e.resultado, lectura.perfil) if e.resultado else None,
@@ -116,4 +154,4 @@ def approve(
 
 @router.post("/proposals/{proposal_id}/reject", status_code=204)
 def reject(proposal_id: str, lectura: BaseDep, auditar: AuditorDep) -> None:
-    _traducir(lambda: rechazar(proposal_id, lectura, auditar))
+    _traducir(lambda: rechazar(proposal_id, lectura, auditar), lectura)

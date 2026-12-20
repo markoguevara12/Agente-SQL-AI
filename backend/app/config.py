@@ -33,7 +33,12 @@ class Settings(BaseSettings):
     llm_model: str
 
     query_timeout_seconds: int = Field(default=15, ge=1, le=300)
+    # Con más tablas que esto, al modelo le llegan completas solo las de la pregunta
+    schema_max_tables: int = Field(default=30, ge=5, le=500)
     query_max_rows: int = Field(default=500, ge=1, le=10_000)
+
+    # Demo pública. En Render arranca así aunque se olvide definirla: ahí cualquiera puede entrar
+    demo_mode: bool = Field(default_factory=lambda: "RENDER" in os.environ)
 
     # Modo administrador. Apagado salvo que se active en .env.
     admin_enabled: bool = False
@@ -44,6 +49,9 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _administrador_completo(self):
+        if self.admin_enabled and self.demo_mode:
+            raise ValueError("La demo todavía no admite el modo administrador: los cambios que se "
+                             "aprueben serían reales. Poné ADMIN_ENABLED=false")
         if self.admin_enabled:
             if not self.admin_key or len(self.admin_key.get_secret_value()) < 16:
                 raise ValueError("ADMIN_ENABLED=true exige una ADMIN_KEY de 16 caracteres o más")

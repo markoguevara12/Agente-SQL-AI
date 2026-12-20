@@ -11,12 +11,20 @@ from sqlalchemy.exc import DBAPIError
 
 from app.agent.llm import ErrorIA
 from app.agent.rules import ReglaNoEntendida
-from app.agent.sql_generator import Anterior, PreguntaSinRespuesta, generar_sql
+from app.agent.seleccion import describir_seleccion, elegir_tablas, mencionadas
+from app.agent.sql_generator import (
+    Anterior,
+    FaltanTablas,
+    ParteSQL,
+    PreguntaSinRespuesta,
+    generar_sql,
+)
+from app.config import get_settings
 from app.db.bases import Base
 from app.db.executor import Resultado, ejecutar_consulta
 from app.db.motores import clasificar
 from app.db.reglas import ReglaNueva, Reglas
-from app.db.schema import describir_esquema, leer_esquema
+from app.db.schema import leer_esquema
 from app.security.audit import Auditor, Registro
 from app.security.validator import SQLNoPermitido, validar_consulta
 
@@ -45,28 +53,77 @@ class Respuesta:
     resultado: Resultado
 
 
+@dataclass(frozen=True)
+class Parte:
+    """Una de las consultas de una pregunta de varias partes. Si falló, trae el motivo."""
+
+    titulo: str | None
+    sql: str
+    resultado: Resultado | None
+    error: str | None
+
+
+@dataclass(frozen=True)
+class Respuestas:
+    partes: list[Parte]
+
+
+def _generar(
+    pregunta: str, base: Base, anterior: Anterior | None = None,
+    intento_fallido: tuple[str, str] | None = None, reglas: Reglas = Reglas(),
+    nombradas: frozenset[str] = frozenset(),
+) -> list[ParteSQL] | ReglaNueva:
+    """Le manda al modelo las tablas de la pregunta. Si dice que le falta una que existe en el
+    catálogo, reintenta una vez con esa tabla completa.
+    """
+    tablas = leer_esquema(base)
+    if anterior:
+        nombradas = nombradas | mencionadas(anterior.sql, tablas)
+    texto = f"{anterior.pregunta} {pregunta}" if anterior else pregunta
+    elegidas = elegir_tablas(texto, tablas, get_settings().schema_max_tables, set(nombradas))
+    for reintento in (False, True):
+        esquema = describir_seleccion(tablas, elegidas)
+        try:
+            return generar_sql(pregunta, esquema, base.motor, anterior, intento_fallido, reglas)
+        except FaltanTablas as error:
+            faltan = mencionadas(" ".join(error.nombres), tablas) - elegidas
+            if not faltan or reintento:
+                raise PreguntaSinRespuesta(
+                    f"La IA pidió tablas que no encontró en la base: {error}. Probá nombrar "
+                    "la tabla en la pregunta.") from error
+        except PreguntaSinRespuesta as error:
+            # Antes de decir que falta algo, se revisa el catálogo real
+            faltan = mencionadas(str(error), tablas) - elegidas
+            if not faltan or reintento:
+                raise
+        logger.info("Reintento con las tablas %s", sorted(faltan))
+        elegidas = elegidas | faltan
+    raise AssertionError("inalcanzable")
+
+
 def responder(
     pregunta: str, base: Base, auditar: Auditor, anterior: Anterior | None = None,
     reglas: Reglas = Reglas(),
-) -> Respuesta | ReglaNueva:
+) -> Respuesta | Respuestas | ReglaNueva:
     """Genera el SQL con la IA y lo ejecuta. Si falla por sintaxis, la IA lo corrige una vez.
 
+    Una pregunta de varias partes puede dar hasta cinco consultas, cada una validada aparte.
     Si el usuario dictó una regla de negocio, la devuelve sin guardarla: falta que la confirme.
     """
-    esquema = describir_esquema(leer_esquema(base))
     intento_fallido = None
     while True:
         try:
-            generado = generar_sql(pregunta, esquema, base.motor, anterior, intento_fallido,
-                                   reglas)
+            generado = _generar(pregunta, base, anterior, intento_fallido, reglas)
         except SIN_SQL as error:
             _auditar_sin_sql(pregunta, error, auditar)
             raise
         if isinstance(generado, ReglaNueva):
             auditar(Registro(pregunta, "propuesta"))
             return generado
+        if len(generado) > 1 and not intento_fallido:
+            return _varias(pregunta, generado, base, auditar, reglas)
         try:
-            return _validar_y_ejecutar(pregunta, generado, base, auditar)
+            return _validar_y_ejecutar(pregunta, generado[0].sql, base, auditar)
         except ErrorConsulta as error:
             if not error.detalle_sql:
                 raise
@@ -80,16 +137,19 @@ def generar_sin_ejecutar(
     pregunta: str, base: Base, auditar: Auditor, reglas: Reglas = Reglas()
 ) -> str:
     """Solo el SQL, ya validado. No toca los datos de la base."""
-    esquema = describir_esquema(leer_esquema(base))
     try:
-        generado = generar_sql(pregunta, esquema, base.motor, reglas=reglas)
+        generado = _generar(pregunta, base, reglas=reglas)
         if isinstance(generado, ReglaNueva):
             raise PreguntaSinRespuesta("Eso define una regla de negocio, no es una pregunta. "
                                        "Las reglas se crean y confirman desde la web.")
+        if len(generado) > 1:
+            titulos = "; ".join(p.titulo or "sin título" for p in generado)
+            raise PreguntaSinRespuesta(f"Esa pregunta necesita {len(generado)} consultas "
+                                       f"({titulos}). Pedilas de a una.")
     except SIN_SQL as error:
         _auditar_sin_sql(pregunta, error, auditar)
         raise
-    sql = _validar(pregunta, generado, base, auditar)
+    sql = _validar(pregunta, generado[0].sql, base, auditar)
     auditar(Registro(pregunta, "propuesta", sql=sql))
     return sql
 
@@ -105,6 +165,49 @@ def ejecutar_editado(
         if not error.detalle_sql:
             raise
         raise ErrorConsulta(f"Error en el SQL: {error.detalle_sql}", error.sql) from error
+
+
+def _varias(
+    pregunta: str, partes: list[ParteSQL], base: Base, auditar: Auditor, reglas: Reglas
+) -> Respuestas:
+    """Primero se validan todas: si una no pasa la seguridad, no se ejecuta ninguna."""
+    etiquetas = [f"{pregunta} (parte {i} de {len(partes)}" + (f": {p.titulo})" if p.titulo
+                                                               else ")")
+                 for i, p in enumerate(partes, 1)]
+    validadas = [_validar(etiqueta, p.sql, base, auditar)
+                 for etiqueta, p in zip(etiquetas, partes, strict=True)]
+    resultado = []
+    for etiqueta, parte, sql in zip(etiquetas, partes, validadas, strict=True):
+        try:
+            respuesta = _validar_y_ejecutar(etiqueta, sql, base, auditar)
+        except ErrorConsulta as error:
+            if not error.detalle_sql:
+                resultado.append(Parte(parte.titulo, error.sql, None, str(error)))
+                continue
+            try:
+                respuesta = _corregir(pregunta, etiqueta, parte, error, base, auditar, reglas)
+            except (ErrorConsulta, SQLNoPermitido, *SIN_SQL) as otro:
+                resultado.append(Parte(parte.titulo, getattr(otro, "sql", sql), None, str(otro)))
+                continue
+        resultado.append(Parte(parte.titulo, respuesta.sql, respuesta.resultado, None))
+    return Respuestas(resultado)
+
+
+def _corregir(
+    pregunta: str, etiqueta: str, parte: ParteSQL, error: ErrorConsulta, base: Base,
+    auditar: Auditor, reglas: Reglas,
+) -> Respuesta:
+    """La IA corrige una sola parte, una vez, con el error de la base."""
+    sola = f"{pregunta}\nResolvé solo esta parte: {parte.titulo}" if parte.titulo else pregunta
+    corregido = _generar(sola, base, intento_fallido=(error.sql, error.detalle_sql or ""),
+                         reglas=reglas,
+                         nombradas=frozenset(mencionadas(error.sql, leer_esquema(base))))
+    if isinstance(corregido, ReglaNueva):
+        raise PreguntaSinRespuesta("La IA no pudo corregir esta parte.")
+    try:
+        return _validar_y_ejecutar(etiqueta, corregido[0].sql, base, auditar)
+    except ErrorConsulta as otro:
+        raise ErrorConsulta("La base rechazó el SQL de esta parte.", otro.sql) from otro
 
 
 def _auditar_sin_sql(pregunta: str, error: Exception, auditar: Auditor) -> None:

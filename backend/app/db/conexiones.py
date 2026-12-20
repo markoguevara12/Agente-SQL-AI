@@ -14,16 +14,18 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from app.config import get_settings
 from app.db.bases import Perfil, PerfilInvalido, abrir, clave_de, conectar
 from app.db.motores import LOCALES, MOTORES, Fallo
-from app.db.permisos import permisos_de_escritura, sql_para_lector
+from app.db.permisos import manda_en_el_servidor, permisos_de_escritura, sql_para_lector
 from app.db.schema import leer_esquema
 from app.security.cifrado import cifrar
 
 logger = logging.getLogger(__name__)
 
 SEGUNDOS_PARA_PROBAR = 15
+NO_EXISTE = "Esa conexión no existe."
 # Sin comas, barras ni punto y coma: no se pueden colar otros servidores ni más opciones
 HOST = re.compile(r"[A-Za-z0-9]([A-Za-z0-9_.-]{0,253}[A-Za-z0-9])?|[0-9A-Fa-f:]*:[0-9A-Fa-f:]+")
 BASE = re.compile(r"[\w$#.-]+( [\w$#.-]+)*")
+DESTINO = ("motor", "host", "puerto", "base", "esquema", "usuario", "sin_cifrar")
 ESQUEMA = re.compile(r"[A-Za-z][A-Za-z0-9_$#]*")
 
 
@@ -88,6 +90,10 @@ class ConexionNueva(BaseModel):
     clave: Annotated[SecretStr, Field(max_length=200), AfterValidator(_clave)] | None = Field(
         default=None, alias="password")
     moneda: str | None = Field(default=None, alias="currency", pattern=r"^[A-Z]{3}$")
+    # Acepta un usuario que puede escribir. Si resulta de solo lectura, se guarda como tal
+    solo_administrador: bool = Field(default=False, alias="admin_only")
+    # Fuera de esta máquina, acepta conectar sin cifrar
+    sin_cifrar: bool = Field(default=False, alias="unencrypted")
 
     @model_validator(mode="after")
     def _coherente(self):
@@ -150,7 +156,7 @@ def listar(conn: Connection) -> list[Conexion]:
 def buscar(conn: Connection, nombre: str) -> Conexion:
     encontrada = next((c for c in listar(conn) if c.perfil.nombre == nombre), None)
     if encontrada is None:
-        raise NoExiste("Esa conexión no existe.")
+        raise NoExiste(NO_EXISTE)
     return encontrada
 
 
@@ -181,12 +187,26 @@ def preparar(nueva: ConexionNueva, actual: Perfil | None) -> tuple[Perfil, Secre
 
 @dataclass(frozen=True)
 class Prueba:
-    ok: bool
+    ok: bool  # sirve para el modo consulta
     mensaje: str
+    administrador: bool = False  # puede escribir, y sirve solo para el modo administrador
     # Permisos que sobran, y cómo crear un usuario sin ellos
     sobran: tuple[str, ...] = ()
     solucion: str | None = None
     aviso: str | None = None
+
+
+# Por qué estos motores todavía no tienen modo administrador
+SIN_ADMINISTRADOR = {
+    "oracle": "Por ahora solo PostgreSQL tiene modo administrador, porque ahí todo cambio que "
+              "falla se deshace. En Oracle, un CREATE, ALTER o DROP se confirma solo y no tiene "
+              "vuelta atrás.",
+    "mysql": "Por ahora solo PostgreSQL tiene modo administrador, porque ahí todo cambio que "
+             "falla se deshace. En MySQL, un CREATE, ALTER o DROP se confirma solo y no tiene "
+             "vuelta atrás.",
+    "sqlserver": "Por ahora solo PostgreSQL tiene modo administrador: calcular el impacto de un "
+                 "cambio antes de aprobarlo todavía no está hecho para SQL Server.",
+}
 
 
 def probar(perfil: Perfil, clave: SecretStr) -> Prueba:
@@ -197,6 +217,8 @@ def probar(perfil: Perfil, clave: SecretStr) -> Prueba:
         with engine.connect() as conn:
             motor.limitar(conn, SEGUNDOS_PARA_PROBAR)
             sobran = permisos_de_escritura(conn, perfil.motor)
+            superusuario = bool(sobran) and perfil.motor == "postgresql" and (
+                manda_en_el_servidor(conn))
             tablas = len(inspect(conn).get_table_names(schema=perfil.esquema))
     except DBAPIError as error:
         fallo = motor.leer_fallo(error.orig)
@@ -207,19 +229,41 @@ def probar(perfil: Perfil, clave: SecretStr) -> Prueba:
         engine.dispose()
 
     solucion = sql_para_lector(perfil.motor, perfil.base, perfil.esquema)
-    if sobran:
-        return Prueba(False, "Este usuario puede modificar la base, y acá solo se admite uno de "
-                             "solo lectura.", tuple(sobran), solucion)
+    if perfil.motor in SIN_ADMINISTRADOR and sobran:
+        return Prueba(False, "Este usuario puede modificar la base, y no se puede guardar. "
+                      + SIN_ADMINISTRADOR[perfil.motor], sobran=tuple(sobran), solucion=solucion)
+    if superusuario:
+        return Prueba(False, "No se admiten superusuarios, tampoco en el modo administrador: "
+                             "alcanzan todo el servidor, no solo esta base. Usá el dueño de las "
+                             "tablas, o uno de solo lectura.",
+                      sobran=tuple(sobran), solucion=solucion)
     if tablas == 0:
         pista = {"oracle": " Si las tablas son de otro usuario, escribilo en Esquema.",
                  "postgresql": " Revisá también el esquema."}.get(perfil.motor, "")
         return Prueba(False, "La conexión funciona, pero este usuario no ve ninguna tabla: dale "
                              f"permiso de lectura.{pista}", solucion=solucion)
-    aviso = None
-    if perfil.motor == "oracle" and perfil.host.lower() not in LOCALES:
-        aviso = "La conexión con Oracle viaja sin cifrar: usala solo en una red de confianza."
-    return Prueba(True, f"Conectada, solo lectura, {tablas} "
-                        f"{'tabla' if tablas == 1 else 'tablas'}.", aviso=aviso)
+    cantidad = f"{tablas} {'tabla' if tablas == 1 else 'tablas'}"
+    if sobran:
+        return Prueba(False, f"Conectada, puede modificar la base, {cantidad}.", administrador=True,
+                      sobran=tuple(sobran), solucion=solucion)
+    aviso = riesgo_de_red(perfil)
+    return Prueba(True, f"Conectada, solo lectura, {cantidad}.", aviso=aviso)
+
+
+def riesgo_de_red(perfil: Perfil) -> str | None:
+    """Qué puede ver alguien en la red, o None si la conexión va cifrada o no sale de esta PC."""
+    if perfil.host.lower() in LOCALES:
+        return None
+    if perfil.motor == "oracle":
+        return ("Sin cifrar: la contraseña y los resultados viajan legibles por la red. Oracle "
+                "va así siempre desde esta app.")
+    if not perfil.sin_cifrar:
+        return None
+    if perfil.motor == "sqlserver":
+        return ("Sin verificar el certificado: alguien en la red podría hacerse pasar por el "
+                "servidor y leer la contraseña y los resultados.")
+    return ("Puede ir sin cifrar: la contraseña y los resultados viajarían legibles por la red, si "
+            "el servidor no ofrece cifrado.")
 
 
 FALLOS = [
@@ -233,7 +277,8 @@ FALLOS = [
      "El usuario existe, pero no tiene permiso para entrar a esa base."),
     (r"IM002", "Falta instalar el ODBC Driver 18 de SQL Server en esta máquina."),
     (r"support SSL|SSL is required|certificate",
-     "El servidor no ofrece una conexión cifrada y confiable, obligatoria fuera de esta máquina."),
+     "El servidor no ofrece una conexión cifrada y confiable, obligatoria fuera de esta máquina. "
+     "Si es una red de confianza, marcá «Acepto conectar sin cifrar»."),
 ]
 
 
@@ -253,11 +298,26 @@ def explicar_fallo(perfil: Perfil, fallo: Fallo, detalle: str) -> str:
 # --- Cambios -----------------------------------------------------------------------------
 
 
-def _exigir_prueba(perfil: Perfil, clave: SecretStr) -> None:
+def _exigir_prueba(perfil: Perfil, clave: SecretStr) -> bool:
+    """Devuelve si queda solo para administrar. Lo deciden los permisos, no quien la guarda."""
     prueba = probar(perfil, clave)
-    if not prueba.ok:
-        sobran = f" Le sobra: {'; '.join(prueba.sobran)}." if prueba.sobran else ""
-        raise ErrorConexion(prueba.mensaje + sobran)
+    if prueba.ok:
+        return False
+    if prueba.administrador and perfil.modo == "administrador":
+        raise ErrorConexion("Esta base ya permite el modo administrador con otro usuario: para las "
+                            "consultas tiene que quedar uno de solo lectura.")
+    if prueba.administrador and perfil.solo_administrador:
+        return True
+    sobran = f" Puede: {'; '.join(prueba.sobran)}." if prueba.sobran else ""
+    if prueba.administrador:
+        sobran += " Para guardarla solo para el modo administrador, volvé a probarla y confirmalo."
+    raise ErrorConexion(prueba.mensaje + sobran)
+
+
+def _exigir_otra_de_consulta(conexiones: list[Conexion], nombre: str) -> None:
+    if not any(c.activa and not c.perfil.solo_administrador and c.perfil.nombre != nombre
+               for c in conexiones):
+        raise ErrorConexion("Es la única base para consultar: activá o agregá otra antes.")
 
 
 def _exigir_etiqueta_libre(conexiones: list[Conexion], etiqueta: str, propia: str | None) -> None:
@@ -275,7 +335,7 @@ def _olvidar() -> None:
 def crear(engine: Engine, nueva: ConexionNueva) -> Conexion:
     perfil, clave = preparar(nueva, None)
     cifrada = cifrar(clave)  # antes de probar: sin la llave no se va a poder guardar
-    _exigir_prueba(perfil, clave)
+    solo_administrador = _exigir_prueba(perfil, clave)
     raiz = _identificador(perfil.etiqueta)
     with engine.begin() as conn:
         conexiones = listar(conn)
@@ -286,10 +346,11 @@ def crear(engine: Engine, nueva: ConexionNueva) -> Conexion:
         try:
             conn.execute(text("""
                 INSERT INTO perfiles (nombre, etiqueta, motor, host, puerto, base, esquema, usuario,
-                                      clave_cifrada, moneda)
+                                      clave_cifrada, moneda, solo_administrador, sin_cifrar)
                 VALUES (:nombre, :etiqueta, :motor, :host, :puerto, :base, :esquema, :usuario,
-                        :cifrada, :moneda)"""),
-                nueva.datos() | {"nombre": nombre, "cifrada": cifrada})
+                        :cifrada, :moneda, :solo_administrador, :sin_cifrar)"""),
+                nueva.datos() | {"nombre": nombre, "cifrada": cifrada,
+                                 "solo_administrador": solo_administrador})
         except IntegrityError as error:
             raise ErrorConexion("No se pudo guardar. Probá con otro nombre.") from error
         creada = buscar(conn, nombre)
@@ -304,28 +365,41 @@ def cambiar(engine: Engine, nombre: str, nueva: ConexionNueva) -> Conexion:
     clave_env, cifrada = actual.clave_env, actual.clave_cifrada
     if nueva.clave:
         clave_env, cifrada = None, cifrar(nueva.clave)
-    _exigir_prueba(perfil, clave)
+    solo_administrador = _exigir_prueba(perfil, clave)
+    # MCP se autoriza para una base en particular: si ahora es otra, hay que volver a hacerlo
+    mismo_destino = all(getattr(perfil, c) == getattr(actual, c) for c in DESTINO)
     with engine.begin() as conn:
-        _exigir_etiqueta_libre(listar(conn), perfil.etiqueta, nombre)
+        conexiones = _bloquear(conn)
+        _exigir_etiqueta_libre(conexiones, perfil.etiqueta, nombre)
+        if solo_administrador and not actual.solo_administrador:
+            _exigir_otra_de_consulta(conexiones, nombre)
         conn.execute(text("""
             UPDATE perfiles SET etiqueta = :etiqueta, motor = :motor, host = :host,
                 puerto = :puerto, base = :base, esquema = :esquema, usuario = :usuario,
-                clave_env = :clave_env, clave_cifrada = :cifrada, moneda = :moneda
+                clave_env = :clave_env, clave_cifrada = :cifrada, moneda = :moneda,
+                sin_cifrar = :sin_cifrar,
+                solo_administrador = :solo_administrador, mcp = mcp AND :conserva_mcp
             WHERE nombre = :nombre"""),
-            nueva.datos() | {"nombre": nombre, "clave_env": clave_env, "cifrada": cifrada})
+            nueva.datos() | {"nombre": nombre, "clave_env": clave_env, "cifrada": cifrada,
+                             "solo_administrador": solo_administrador,
+                             "conserva_mcp": mismo_destino and not solo_administrador})
         cambiada = buscar(conn, nombre)
     _olvidar()
     logger.info("Conexión cambiada: %s", nombre)
     return cambiada
 
 
+def _bloquear(conn: Connection) -> list[Conexion]:
+    """Dos pedidos a la vez no pueden sacar las dos últimas bases de consulta."""
+    conn.execute(text("SELECT 1 FROM perfiles ORDER BY nombre FOR UPDATE"))
+    return listar(conn)
+
+
 def activar(engine: Engine, nombre: str, activa: bool) -> Conexion:
     with engine.begin() as conn:
-        # Bloquea las filas: dos pedidos a la vez no pueden apagar las dos últimas
-        conn.execute(text("SELECT 1 FROM perfiles ORDER BY nombre FOR UPDATE"))
-        buscar(conn, nombre)
-        if not activa and not any(c.activa and c.perfil.nombre != nombre for c in listar(conn)):
-            raise ErrorConexion("Es la única base activa: activá otra antes de desactivarla.")
+        conexiones = _bloquear(conn)
+        if not activa and not buscar(conn, nombre).perfil.solo_administrador:
+            _exigir_otra_de_consulta(conexiones, nombre)
         # Al desactivarla se apaga MCP: si se reactiva, hay que volver a autorizarlo
         conn.execute(text("UPDATE perfiles SET activa = :activa, mcp = mcp AND :activa "
                           "WHERE nombre = :nombre"), {"activa": activa, "nombre": nombre})
@@ -337,7 +411,10 @@ def activar(engine: Engine, nombre: str, activa: bool) -> Conexion:
 
 def habilitar_mcp(engine: Engine, nombre: str, habilitado: bool) -> Conexion:
     with engine.begin() as conn:
-        if habilitado and not buscar(conn, nombre).activa:
+        conexion = buscar(conn, nombre)
+        if habilitado and conexion.perfil.solo_administrador:
+            raise ErrorConexion("Una base con permisos de escritura no se puede habilitar para MCP.")
+        if habilitado and not conexion.activa:
             raise ErrorConexion("Activá la base antes de habilitarla para MCP.")
         conn.execute(text("UPDATE perfiles SET mcp = :mcp WHERE nombre = :nombre"),
                      {"mcp": habilitado, "nombre": nombre})

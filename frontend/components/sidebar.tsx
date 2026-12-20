@@ -62,12 +62,9 @@ function NavLink({
   );
 }
 
-function AdminLinks() {
+function AdminLink() {
   return useConnection().adminEnabled ? (
-    <>
-      <NavLink href="/conexiones" label="Conexiones" Icon={Cable} />
-      <NavLink href={ADMIN_PATH} label="Administrar" Icon={ShieldCheck} />
-    </>
+    <NavLink href={ADMIN_PATH} label="Administrar" Icon={ShieldCheck} />
   ) : null;
 }
 
@@ -159,7 +156,7 @@ function Recent({ onPick }: { onPick: (entry: HistoryEntry) => void }) {
 }
 
 function AccessMode() {
-  const { adminEnabled, current } = useConnection();
+  const { adminEnabled } = useConnection();
   const inAdmin = usePathname() === ADMIN_PATH && adminEnabled;
   // El panel trabaja con otro usuario de la base, que sí puede modificarla
   return (
@@ -170,7 +167,7 @@ function AccessMode() {
           {inAdmin ? "con permisos de cambio" : "solo lectura"}
         </span>
       </p>
-      {adminEnabled && current?.admin && !inAdmin && (
+      {adminEnabled && !inAdmin && (
         <Link
           href={ADMIN_PATH}
           onClick={() => setMenuOpen(false)}
@@ -203,10 +200,10 @@ export function Sidebar({ open }: { open: boolean }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  function rerun({ question, sql }: HistoryEntry) {
+  function rerun({ question, sql, parts }: HistoryEntry) {
     setSearching(false);
     setMenuOpen(false);
-    chatHandoff.send({ kind: "ask", question, sql });
+    chatHandoff.send({ kind: "ask", question, sql, parts });
     router.push("/");
   }
 
@@ -266,8 +263,9 @@ export function Sidebar({ open }: { open: boolean }) {
         </button>
         <NavLink href="/explorar" label="Explorar la base" Icon={Network} />
         <NavLink href="/reglas" label="Reglas" Icon={SlidersHorizontal} />
+        <NavLink href="/conexiones" label="Conexiones" Icon={Cable} />
         <Suspense>
-          <AdminLinks />
+          <AdminLink />
         </Suspense>
       </nav>
 

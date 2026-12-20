@@ -65,6 +65,16 @@ def _postgresql(conn: Connection) -> list[str]:
         ORDER BY 1"""))
 
 
+def manda_en_el_servidor(conn: Connection) -> bool:
+    """Superusuarios de PostgreSQL y similares: alcanzan más que las tablas de la base.
+
+    Pueden ejecutar programas o escribir archivos en el servidor, o darse otros permisos.
+    """
+    return bool(conn.execute(text(
+        f"SELECT EXISTS (SELECT 1 FROM {ROLES} AND (r.rolsuper OR r.rolcreaterole OR r.rolname IN "
+        "('pg_execute_server_program', 'pg_write_server_files')))")).scalar())
+
+
 # --- Oracle ------------------------------------------------------------------------------
 
 LECTURA_ORACLE = re.compile(r"CREATE SESSION|ALTER SESSION|CHANGE NOTIFICATION|"

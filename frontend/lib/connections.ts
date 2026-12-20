@@ -17,12 +17,19 @@ export const EMPTY_CONNECTION: ConnectionDraft = {
   user: "",
   password: "",
   currency: null,
+  unencrypted: false,
 };
 
 export function toDraft(connection: SavedConnection): ConnectionDraft {
-  const { label, engine, host, port, database, schema, user, currency } = connection;
-  return { label, engine, host, port, database, schema, user, currency, password: "" };
+  const { label, engine, host, port, database, schema, user, currency, unencrypted } = connection;
+  return { label, engine, host, port, database, schema, user, currency, unencrypted, password: "" };
 }
+
+const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
+
+/** Fuera de esta máquina, PostgreSQL, MySQL y SQL Server exigen cifrado salvo que se acepte. */
+export const canSkipEncryption = ({ engine, host }: ConnectionDraft) =>
+  engine !== "oracle" && host.trim() !== "" && !LOCAL_HOSTS.has(host.trim().toLowerCase());
 
 export const hasSchema = (engine: Engine) => engine === "postgresql" || engine === "oracle";
 
