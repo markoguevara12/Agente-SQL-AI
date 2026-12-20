@@ -6,7 +6,9 @@ credenciales van en las variables de entorno de cada servicio, nunca en el repos
 ## Qué hace la demo (`DEMO_MODE=true`)
 
 - Solo se ven las bases de `DEMO_BASES`: Pura Vida (la que se abre) y RNAcentral. No se pueden
-  agregar: Conexiones se ve, pero no prueba ni guarda, y las reglas de negocio no se guardan.
+  agregar: Conexiones, «Conectar base» y «Conectar otra base» se ven apagados con un candado y
+  solo abren un aviso, sin cargar la pantalla. El backend no usa el usuario de Conexiones, y las
+  reglas de negocio no se guardan.
 - Modo administrador sin clave, con un aviso visible. Lo aprobado se ejecuta en una transacción
   que siempre termina en `ROLLBACK`, con tiempo máximo (`DEMO_ADMIN_TIMEOUT_SECONDS`), espera por
   bloqueo (`DEMO_LOCK_TIMEOUT_SECONDS`) y corte si queda inactiva (`DEMO_IDLE_TIMEOUT_SECONDS`).

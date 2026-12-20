@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Engine, literal, select
 from sqlalchemy.exc import DBAPIError
 
-from app.api.errors import fuera_de_la_demo, http_error
+from app.api.errors import error_interno, fuera_de_la_demo, http_error
 from app.api.status import DatabaseInfo, PerfilesDep, describir, elegir_base, sin_conexion
 from app.config import get_settings
 from app.db import conexiones as db
@@ -33,7 +33,7 @@ def mismo_sitio(request: Request) -> None:
         raise http_error(403, "Ese pedido viene de otro sitio.")
 
 
-# La lista es lo único que responde en la demo
+# Cambiar de base es lo único que responde en la demo: no usa el usuario de conexiones
 lista = APIRouter(prefix="/connections")
 router = APIRouter(prefix="/connections",
                    dependencies=[Depends(fuera_de_la_demo), Depends(mismo_sitio)])
@@ -44,7 +44,7 @@ def get_engine() -> Engine:
     try:
         return db.get_connections_engine()
     except PerfilInvalido as error:
-        raise http_error(503, str(error)) from error
+        raise error_interno(error) from error
 
 
 ConnectionsEngine = Annotated[Engine, Depends(get_engine)]
@@ -124,7 +124,7 @@ def _traducir(accion: Callable[[], T]) -> T:
     except ErrorConexion as error:
         raise http_error(422, str(error)) from error
     except (ErrorCifrado, PerfilInvalido) as error:
-        raise http_error(503, str(error)) from error
+        raise error_interno(error) from error
     except DBAPIError as error:
         raise sin_conexion(error) from error
 
@@ -149,7 +149,8 @@ def _guardada(engine: Engine, nombre: str, clave: str) -> Conexion:
     return _traducir(leer)
 
 
-@lista.get("")
+# En la demo la pantalla no se abre: sin su usuario, ni siquiera se lista
+@lista.get("", dependencies=[Depends(fuera_de_la_demo)])
 def connections(engine: ConnectionsEngine, x_admin_key: AdminKey = "") -> ConnectionList:
     settings = get_settings()
     con_clave = _tiene_clave(x_admin_key)
@@ -157,14 +158,9 @@ def connections(engine: ConnectionsEngine, x_admin_key: AdminKey = "") -> Connec
     def leer() -> list[ConnectionInfo]:
         with engine.connect() as conn:
             return [_info(c) for c in db.listar(conn)
-                    if (con_clave or not c.perfil.solo_administrador)
-                    and (not settings.demo_mode or c.perfil.nombre in settings.bases_de_la_demo)]
+                    if con_clave or not c.perfil.solo_administrador]
 
     visibles = _traducir(leer)
-    if settings.demo_mode:
-        oculto = {"host": "", "port": 0, "database": "", "user": "", "schema_name": None,
-                  "network_risk": None}
-        visibles = [c.model_copy(update=oculto) for c in visibles]
     return ConnectionList(demo=settings.demo_mode, admin_enabled=settings.admin_enabled,
                           connections=visibles)
 

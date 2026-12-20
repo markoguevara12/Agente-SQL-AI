@@ -4,6 +4,7 @@ import {
   Cable,
   ChevronDown,
   Ellipsis,
+  Lock,
   Moon,
   Network,
   PanelLeft,
@@ -25,6 +26,7 @@ import { toggleSidebar, toggleTheme } from "@/lib/preferences";
 import { setMenuOpen } from "@/lib/shell";
 import AvatarPixel from "./avatar-pixel";
 import { DatabaseSelect } from "./database-select";
+import { ConnectInDemo } from "./demo-notice";
 import { SearchDialog } from "./search-dialog";
 import { useConnection } from "./shell";
 import { SLOT_PATHS, slotId } from "./sidebar-slot";
@@ -59,6 +61,30 @@ function NavLink({
       <Icon {...ICON} />
       <span className="collapsed:hidden">{label}</span>
     </Link>
+  );
+}
+
+const CONNECTIONS = { href: "/conexiones", label: "Conexiones", Icon: Cable } as const;
+
+/** En la demo se ve apagada, pero tocarla explica por qué: no abre la pantalla. */
+function ConnectionsLink() {
+  const { demo } = useConnection();
+  const [notice, setNotice] = useState(false);
+  if (!demo) return <NavLink {...CONNECTIONS} />;
+  return (
+    <>
+      <button
+        type="button"
+        title="Conexiones: no disponible en la versión demo"
+        aria-disabled="true"
+        onClick={() => setNotice(true)}
+        className="menu-item text-muted"
+      >
+        <Lock {...ICON} />
+        <span className="collapsed:hidden">Conexiones</span>
+      </button>
+      {notice && <ConnectInDemo onClose={() => setNotice(false)} />}
+    </>
   );
 }
 
@@ -263,7 +289,9 @@ export function Sidebar({ open }: { open: boolean }) {
         </button>
         <NavLink href="/explorar" label="Explorar la base" Icon={Network} />
         <NavLink href="/reglas" label="Reglas" Icon={SlidersHorizontal} />
-        <NavLink href="/conexiones" label="Conexiones" Icon={Cable} />
+        <Suspense fallback={<NavLink {...CONNECTIONS} />}>
+          <ConnectionsLink />
+        </Suspense>
         <Suspense>
           <AdminLink />
         </Suspense>

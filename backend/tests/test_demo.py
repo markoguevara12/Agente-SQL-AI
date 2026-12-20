@@ -353,9 +353,14 @@ def test_solo_las_bases_de_la_demo(demo, monkeypatch):
     assert client.post("/ask?base=oracle", json={"question": "x"}).status_code == 404
 
 
-def test_conexiones_muestra_solo_las_de_la_demo(demo):
-    nombres = {c["name"] for c in client.get("/connections").json()["connections"]}
-    assert "postgresql" in nombres and nombres <= {"postgresql", "rnacentral"}
+def test_la_demo_no_usa_el_usuario_de_conexiones(demo, monkeypatch):
+    def prohibido():
+        raise AssertionError("la demo no usa el usuario de conexiones")
+    monkeypatch.setattr("app.db.conexiones.get_connections_engine", prohibido)
+    respuesta = client.get("/connections")
+    assert respuesta.status_code == 403 and "versión local" in respuesta.text
+    # Cambiar de base sí: usa los perfiles de la base propia
+    assert client.post("/connections/postgresql/use").status_code == 200
 
 
 def test_las_reglas_no_se_guardan(demo):

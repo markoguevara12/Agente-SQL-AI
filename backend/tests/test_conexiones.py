@@ -149,17 +149,27 @@ def demo(ajustes, monkeypatch):
     monkeypatch.setattr("app.api.errors.get_settings", lambda: en_demo)
 
 
-def test_en_la_demo_solo_se_ve_la_lista(web, demo, sin_conectar):
-    respuesta = web.get("/connections")
-    assert respuesta.json()["demo"] and len(respuesta.json()["connections"]) >= 1
-    assert "127.0.0.1" not in respuesta.text and "agente_lectura" not in respuesta.text
+def test_en_la_demo_no_responde_ni_la_lista(web, demo, sin_conectar):
     for metodo, ruta, datos in [
+            ("GET", "", None),
             ("POST", "", cuerpo()), ("POST", "/test", {"connection": cuerpo()}),
             ("PUT", "/oracle", cuerpo()), ("GET", "/oracle/status", None),
             ("PUT", "/oracle/active", {"on": False}), ("PUT", "/oracle/mcp", {"on": True})]:
         negada = web.request(metodo, f"/connections{ruta}", json=datos)
         assert negada.status_code == 403 and "versión local" in negada.text
     assert not sin_conectar
+
+
+def test_los_errores_de_configuracion_no_se_muestran(monkeypatch, caplog):
+    def sin_usuario():
+        raise PerfilInvalido("Faltan POSTGRES_CONNECTIONS_USER y su contraseña en el archivo .env.")
+    monkeypatch.setattr(db, "get_connections_engine", sin_usuario)
+    respuesta = client.get("/connections")
+    assert respuesta.status_code == 503
+    assert "configuración" in respuesta.text
+    for interno in ("POSTGRES", ".env", "agente_"):
+        assert interno not in respuesta.text
+    assert "POSTGRES_CONNECTIONS_USER" in caplog.text  # el detalle queda en el log
 
 
 def test_render_arranca_en_demo(monkeypatch):
