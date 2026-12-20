@@ -192,12 +192,16 @@ export type Proposal = {
   affected_rows: number | null;
   affected_exact: boolean;
   table_rows: number | null;
+  /** En la demo, lo que no se puede revertir queda solo como propuesta. */
+  can_run?: boolean;
 };
 
 export type Execution = {
   affected_rows: number | null;
   duration_ms: number;
   result: QueryResult | null;
+  /** La demo: se ejecutó y se deshizo. */
+  reverted?: boolean;
 };
 
 export type PlanStep = {

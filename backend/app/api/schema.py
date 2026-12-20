@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.exc import DBAPIError
 
@@ -10,6 +10,7 @@ from app.db.bases import Base
 from app.db.descripciones import DescripcionesInvalidas
 from app.db.relations import listar_relaciones
 from app.db.schema import Tabla, describir_esquema, leer_esquema
+from app.security.cuota import cuota_de_preguntas
 
 router = APIRouter()
 
@@ -69,7 +70,7 @@ def schema(base: BaseDep) -> SchemaResponse:
     )
 
 
-@router.post("/tables/{name}/explain")
+@router.post("/tables/{name}/explain", dependencies=[Depends(cuota_de_preguntas)])
 def explain(name: str, base: BaseDep) -> Explicacion:
     tablas = _leer(base)
     if name not in {t.nombre for t in tablas}:

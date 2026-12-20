@@ -109,6 +109,45 @@ def _tablas_en_cadena(raiz: exp.Expression, tabla: str, engine: Engine) -> tuple
     return tuple(sorted(encontradas))
 
 
+class NoReversible(Exception):
+    """En la demo, lo que no se puede deshacer dentro de una transacción no se ejecuta."""
+
+
+@dataclass(frozen=True)
+class Reversion:
+    """La demo: se ejecuta, se cuentan las filas y se deshace. Nunca hay COMMIT."""
+
+    segundos: int
+    espera_bloqueo: int
+    inactividad: int
+
+
+def ejecutar_y_revertir(
+    operacion: Operacion, admin: Engine, reversion: Reversion
+) -> tuple[int | None, int]:
+    if operacion.tipo == "mantenimiento":
+        raise NoReversible("En la demo, esta operación no se ejecuta: no se puede revertir "
+                           "dentro de una transacción. Queda solo como propuesta.")
+    inicio = time.perf_counter()
+    filas = None
+    with admin.connect() as conn:
+        transaccion = conn.begin()
+        try:
+            # Locales a la transacción: tiempo corto, y si queda abierta, la base la corta
+            conn.execute(text(
+                "SELECT set_config('statement_timeout', :t, true),"
+                " set_config('lock_timeout', :b, true),"
+                " set_config('idle_in_transaction_session_timeout', :i, true)"),
+                {"t": str(reversion.segundos * 1000), "b": str(reversion.espera_bloqueo * 1000),
+                 "i": str(reversion.inactividad * 1000)})
+            cursor = conn.execution_options(no_parameters=True).exec_driver_sql(operacion.sql)
+            if operacion.tipo == "datos":
+                filas = cursor.rowcount
+        finally:
+            transaccion.rollback()
+    return filas, round((time.perf_counter() - inicio) * 1000)
+
+
 def ejecutar_operacion(
     operacion: Operacion, impacto: Impacto, admin: Engine, segundos: int
 ) -> tuple[int | None, int]:

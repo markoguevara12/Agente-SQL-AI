@@ -144,12 +144,14 @@ def test_otro_sitio_no_puede_enviar_pedidos(web, sin_conectar, metodo, ruta):
 
 @pytest.fixture
 def demo(ajustes, monkeypatch):
-    monkeypatch.setattr(api, "get_settings", lambda: ajustes.model_copy(update={"demo_mode": True}))
+    en_demo = ajustes.model_copy(update={"demo_mode": True})
+    monkeypatch.setattr(api, "get_settings", lambda: en_demo)
+    monkeypatch.setattr("app.api.errors.get_settings", lambda: en_demo)
 
 
 def test_en_la_demo_solo_se_ve_la_lista(web, demo, sin_conectar):
     respuesta = web.get("/connections")
-    assert respuesta.json()["demo"] and len(respuesta.json()["connections"]) >= 4
+    assert respuesta.json()["demo"] and len(respuesta.json()["connections"]) >= 1
     assert "127.0.0.1" not in respuesta.text and "agente_lectura" not in respuesta.text
     for metodo, ruta, datos in [
             ("POST", "", cuerpo()), ("POST", "/test", {"connection": cuerpo()}),
@@ -166,8 +168,14 @@ def test_render_arranca_en_demo(monkeypatch):
     assert Settings(_env_file=None, **_minimos()).demo_mode is False
     monkeypatch.setenv("RENDER", "true")
     assert Settings(_env_file=None, **_minimos()).demo_mode is True
-    with pytest.raises(ValidationError, match="demo"):
+    # En la demo, el administrador entra sin clave, pero necesita su usuario de base
+    monkeypatch.delenv("POSTGRES_ADMIN_USER", raising=False)
+    monkeypatch.delenv("POSTGRES_ADMIN_PASSWORD", raising=False)
+    monkeypatch.delenv("ADMIN_KEY", raising=False)
+    with pytest.raises(ValidationError, match="POSTGRES_ADMIN_USER"):
         Settings(_env_file=None, **_minimos() | {"admin_enabled": True})
+    admin = {"admin_enabled": True, "postgres_admin_user": "x", "postgres_admin_password": "x"}
+    assert Settings(_env_file=None, **_minimos() | admin).admin_key is None
 
 
 def _minimos():

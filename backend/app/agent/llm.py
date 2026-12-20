@@ -27,6 +27,8 @@ class LimiteIA(ErrorIA):
 
 def completar(mensajes: list[dict[str, str]]) -> str:
     settings = get_settings()
+    if settings.demo_mode:
+        _contar_llamada()
     for espera in (*ESPERAS_SEGUNDOS, None):
         try:
             respuesta = litellm.completion(
@@ -57,3 +59,13 @@ def completar(mensajes: list[dict[str, str]]) -> str:
             raise ErrorIA("La IA devolvió una respuesta vacía. Probá de nuevo.")
         return contenido
     raise AssertionError("inalcanzable")
+
+
+def _contar_llamada() -> None:
+    """En la demo, el sitio entero tiene un tope diario por debajo del límite gratuito."""
+    from app.security.cuota import SinCuota, registrar_llamada
+
+    try:
+        registrar_llamada()
+    except SinCuota as error:
+        raise LimiteIA(str(error)) from error

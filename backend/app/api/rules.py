@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Connection, Engine
 from sqlalchemy.exc import DBAPIError
 
-from app.api.errors import http_error
+from app.api.errors import fuera_de_la_demo, http_error
 from app.api.status import BaseDep, sin_conexion
 from app.db import reglas as db
 from app.db.reglas import ErrorRegla, NoExiste, ReglaNueva, Reglas, get_rules_engine
@@ -78,27 +78,27 @@ def rules(reglas: ReglasDep) -> RuleBook:
     return a_libro(reglas)
 
 
-@router.post("/rules")
+@router.post("/rules", dependencies=[Depends(fuera_de_la_demo)])
 def save_rule(body: ReglaNueva, base: BaseDep, engine: RulesEngine) -> RuleBook:
     """Crea una regla, o cambia el valor de la que ya había para lo mismo."""
     nombre = base.perfil.nombre
     return _cambiar(engine, nombre, lambda conn: db.guardar(conn, nombre, body))
 
 
-@router.delete("/rules/{id}")
+@router.delete("/rules/{id}", dependencies=[Depends(fuera_de_la_demo)])
 def delete_rule(id: int, base: BaseDep, engine: RulesEngine) -> RuleBook:
     nombre = base.perfil.nombre
     return _cambiar(engine, nombre, lambda conn: db.borrar_regla(conn, nombre, id))
 
 
-@router.put("/groups/{id}")
+@router.put("/groups/{id}", dependencies=[Depends(fuera_de_la_demo)])
 def update_group(id: int, body: GroupInput, base: BaseDep, engine: RulesEngine) -> RuleBook:
     nombre = base.perfil.nombre
     return _cambiar(engine, nombre,
                     lambda conn: db.cambiar_grupo(conn, nombre, id, body.name, body.patterns))
 
 
-@router.delete("/groups/{id}")
+@router.delete("/groups/{id}", dependencies=[Depends(fuera_de_la_demo)])
 def delete_group(id: int, base: BaseDep, engine: RulesEngine) -> RuleBook:
     """Borra también sus reglas."""
     nombre = base.perfil.nombre

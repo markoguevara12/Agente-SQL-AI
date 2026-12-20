@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import Engine, func, inspect, literal, select, table
 from sqlalchemy.exc import DBAPIError
 
+from app.config import get_settings
 from app.db import disponibles
 from app.db.bases import Base, Perfil, PerfilInvalido, abrir, explicar_fallo, listar_perfiles
 from app.db.engine import get_app_engine
@@ -23,9 +24,18 @@ def sin_conexion(error: DBAPIError, base: str | None = None) -> HTTPException:
 
 def get_perfiles(app: Annotated[Engine, Depends(get_app_engine)]) -> list[Perfil]:
     try:
-        return listar_perfiles(app)
+        return de_la_demo(listar_perfiles(app))
     except DBAPIError as error:
         raise sin_conexion(error) from error
+
+
+def de_la_demo(perfiles: list[Perfil]) -> list[Perfil]:
+    """En la demo, solo las bases fijas y en su orden: la primera es la que se abre."""
+    settings = get_settings()
+    if not settings.demo_mode:
+        return perfiles
+    orden = settings.bases_de_la_demo
+    return sorted((p for p in perfiles if p.nombre in orden), key=lambda p: orden.index(p.nombre))
 
 
 PerfilesDep = Annotated[list[Perfil], Depends(get_perfiles)]
@@ -72,7 +82,12 @@ class DatabaseInfo(BaseModel):
 def databases(
     perfiles: PerfilesDep, base: Annotated[str | None, Query(max_length=40)] = None
 ) -> list[DatabaseInfo]:
-    """Las que responden, y la que está en uso aunque no responda."""
+    """Las que responden, y la que está en uso aunque no responda.
+
+    En la demo, todas: son fijas, y una lejana puede tardar en abrir la primera conexión.
+    """
+    if get_settings().demo_mode:
+        return describir(perfiles)
     vivas = disponibles.responden(perfiles, en_uso=base)
     return describir([p for p in perfiles if p.nombre in vivas or p.nombre == base])
 

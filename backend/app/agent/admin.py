@@ -13,7 +13,10 @@ from app.agent.llm import ErrorIA, completar
 from app.agent.service import ErrorConsulta
 from app.agent.sql_generator import SIN_RESPUESTA, PreguntaSinRespuesta, extraer_sql
 from app.config import get_settings
-from app.db.admin_executor import CambioElImpacto, Impacto, ejecutar_operacion, estimar_impacto
+from app.db.admin_executor import (
+    CambioElImpacto, Impacto, NoReversible, Reversion, ejecutar_operacion, ejecutar_y_revertir,
+    estimar_impacto,
+)
 from app.db.bases import Base
 from app.db.executor import Resultado, ejecutar_consulta
 from app.db.schema import describir_esquema, describir_indices, leer_esquema
@@ -93,6 +96,7 @@ class Ejecucion:
     filas_afectadas: int | None
     duracion_ms: int
     resultado: Resultado | None
+    revertida: bool = False  # la demo: se ejecutó y se deshizo
 
 
 # En memoria y de un solo uso: lo que se ejecuta es el objeto guardado acá, nunca un
@@ -157,8 +161,9 @@ def aprobar(
     inicio = time.perf_counter()
     try:
         ejecucion = _ejecutar(propuesta, lectura, admin)
-    except (DBAPIError, CambioElImpacto) as error:
-        mensaje = _explicar_fallo(error, propuesta)
+    except (DBAPIError, CambioElImpacto, NoReversible) as error:
+        mensaje = str(error) if isinstance(error, NoReversible) else _explicar_fallo(
+            error, propuesta)
         registro = propuesta.registro(
             "error", aprobado_por=aprobado_por, error=mensaje,
             duracion_ms=round((time.perf_counter() - inicio) * 1000))
@@ -173,7 +178,8 @@ def aprobar(
     filas = (len(ejecucion.resultado.filas) if ejecucion.resultado
              else ejecucion.filas_afectadas)
     try:
-        auditar(propuesta.registro("ejecutada", aprobado_por=aprobado_por, filas=filas,
+        auditar(propuesta.registro("revertida" if ejecucion.revertida else "ejecutada",
+                                   aprobado_por=aprobado_por, filas=filas,
                                    duracion_ms=ejecucion.duracion_ms))
     except ErrorAuditoria as error:
         raise ErrorAuditoria(
@@ -256,6 +262,11 @@ def _ejecutar(propuesta: Propuesta, lectura: Base, admin: Engine) -> Ejecucion:
         resultado = ejecutar_consulta(lectura, propuesta.operacion.sql,
                                       max_segundos=settings.admin_timeout_seconds)
         return Ejecucion(None, resultado.duracion_ms, resultado)
+    if settings.demo_mode:
+        filas, duracion = ejecutar_y_revertir(propuesta.operacion, admin, Reversion(
+            settings.demo_admin_timeout_seconds, settings.demo_lock_timeout_seconds,
+            settings.demo_idle_timeout_seconds))
+        return Ejecucion(filas, duracion, None, revertida=True)
     filas, duracion = ejecutar_operacion(
         propuesta.operacion, propuesta.impacto, admin, settings.admin_timeout_seconds)
     return Ejecucion(filas, duracion, None)
@@ -271,6 +282,8 @@ def _explicar_fallo(error: DBAPIError | CambioElImpacto, propuesta: Propuesta) -
         return "Se perdió la conexión con la base. Verificá si el cambio llegó a aplicarse."
     if codigo == "57014":
         return "Superó el tiempo máximo. No se aplicó nada."
+    if codigo == "25P03":
+        return "La transacción quedó abierta demasiado tiempo. No se aplicó nada."
     if codigo == "55P03":
         return "La tabla está bloqueada por otra sesión. No se aplicó nada; probá más tarde."
     return f"La base rechazó la operación: {error.orig.diag.message_primary}. No se aplicó nada."

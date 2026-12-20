@@ -19,7 +19,12 @@ export function describeImpact(proposal: Proposal): string {
     : `${rows(affected)}, la tabla completa`;
 }
 
-export function describeExecution({ affected_rows, duration_ms, result }: Execution): string {
+export function describeExecution(execution: Execution): string {
+  const done = describeDone(execution);
+  return execution.reverted ? `${done} Los cambios se revirtieron.` : done;
+}
+
+function describeDone({ affected_rows, duration_ms, result }: Execution): string {
   const time = `${duration_ms.toLocaleString("es-CR")} ms`;
   if (result) {
     return `Devolvió ${rows(result.rows.length)} en ${time}.${

@@ -11,7 +11,8 @@ from app.agent.admin import (
 )
 from app.api.ask import QueryResponse, Question, Sql, a_respuesta, traducir_errores
 from app.api.errors import http_error
-from app.api.status import DatabaseInfo, describir, elegir_base, sin_conexion
+from app.api.status import DatabaseInfo, de_la_demo, describir, elegir_base, sin_conexion
+from app.security.cuota import cuota_de_preguntas
 from app.config import get_settings
 from app.db.bases import Base, Perfil, listar_perfiles
 from app.db.engine import get_admin_engine, get_app_engine
@@ -25,7 +26,7 @@ router = APIRouter(prefix="/admin", dependencies=[Depends(exigir_administrador)]
 def get_admin_perfiles(app: Annotated[Engine, Depends(get_app_engine)]) -> list[Perfil]:
     """Todas, también las que el modo consulta no ve."""
     try:
-        return listar_perfiles(app, administrar=True)
+        return de_la_demo(listar_perfiles(app, administrar=True))
     except DBAPIError as error:
         raise sin_conexion(error) from error
 
@@ -63,6 +64,8 @@ T = TypeVar("T")
 
 class AdminStatus(BaseModel):
     enabled: bool
+    # La demo: se entra sin clave, y lo que se aprueba se ejecuta y se revierte
+    demo: bool = False
 
 
 class ProposalRequest(BaseModel):
@@ -84,6 +87,8 @@ class ProposalResponse(BaseModel):
     affected_rows: int | None
     affected_exact: bool
     table_rows: int | None
+    # En la demo, lo que no se puede revertir queda solo como propuesta
+    can_run: bool = True
 
 
 class ApprovalRequest(BaseModel):
@@ -96,6 +101,7 @@ class ExecutionResponse(BaseModel):
     affected_rows: int | None
     duration_ms: int
     result: QueryResponse | None
+    reverted: bool = False  # la demo: se ejecutó y se deshizo
 
 
 def _traducir(accion: Callable[[], T], base: Base) -> T:
@@ -109,13 +115,14 @@ def _traducir(accion: Callable[[], T], base: Base) -> T:
 
 @publico.get("/status")
 def status() -> AdminStatus:
-    return AdminStatus(enabled=get_settings().admin_enabled)
+    settings = get_settings()
+    return AdminStatus(enabled=settings.admin_enabled, demo=settings.demo_mode)
 
 
 @router.post("/session")
 def session() -> AdminStatus:
     """Solo comprueba la clave."""
-    return AdminStatus(enabled=True)
+    return AdminStatus(enabled=True, demo=get_settings().demo_mode)
 
 
 @router.get("/databases")
@@ -124,7 +131,7 @@ def databases(perfiles: AdminPerfiles) -> list[DatabaseInfo]:
     return describir([p for p in perfiles if p.solo_administrador or p.modo == "administrador"])
 
 
-@router.post("/proposals")
+@router.post("/proposals", dependencies=[Depends(cuota_de_preguntas)])
 def create(
     body: ProposalRequest, lectura: BaseDep, admin: AdminEngine, auditar: AuditorDep
 ) -> ProposalResponse:
@@ -136,6 +143,7 @@ def create(
         explanation=p.explicacion, risk=p.operacion.riesgo, confirmation=p.confirmacion,
         affected_rows=p.impacto.filas, affected_exact=p.impacto.exacto,
         table_rows=p.impacto.total_tabla,
+        can_run=not (get_settings().demo_mode and p.operacion.tipo == "mantenimiento"),
     )
 
 
@@ -147,7 +155,7 @@ def approve(
     e = _traducir(lambda: aprobar(proposal_id, body.approved_by, body.confirmation, lectura,
                                   admin, auditar), lectura)
     return ExecutionResponse(
-        affected_rows=e.filas_afectadas, duration_ms=e.duracion_ms,
+        affected_rows=e.filas_afectadas, duration_ms=e.duracion_ms, reverted=e.revertida,
         result=a_respuesta("", e.resultado, lectura.perfil) if e.resultado else None,
     )
 

@@ -10,10 +10,13 @@ from app.agent.llm import ErrorIA, LimiteIA
 from app.agent.plan_analyzer import analizar
 from app.agent.presentation import Formato, presentar
 from app.agent.rules import ReglaNoEntendida
-from app.agent.service import ErrorConsulta, Respuestas, ejecutar_editado, responder
+from app.agent.examples import sql_guardado
+from app.agent.service import (
+    ErrorConsulta, Respuestas, ejecutar_editado, ejecutar_guardado, responder,
+)
 from app.agent.sql_generator import Anterior, PreguntaSinRespuesta
 from app.api.errors import http_error
-from app.api.rules import ReglasDep, RuleBook, a_libro
+from app.api.rules import ReglasDep, RuleBook, RulesEngine, a_libro
 from app.api.status import BaseDep, sin_conexion
 from app.config import get_settings
 from app.db.bases import Base, Perfil
@@ -23,6 +26,7 @@ from app.db.executor import Resultado
 from app.db.motores import MOTORES
 from app.db.reglas import ReglaNueva
 from app.security.audit import Auditor, ErrorAuditoria, crear_auditor
+from app.security.cuota import cobrar_pregunta, cuota_de_preguntas, visitante
 from app.security.validator import SQLNoPermitido
 
 router = APIRouter()
@@ -190,8 +194,18 @@ def traducir_errores(accion: Callable[[], T], base: Base) -> T:
 
 @router.post("/ask")
 def ask(
-    body: AskRequest, base: BaseDep, auditar: AuditorDep, reglas: ReglasDep
+    body: AskRequest, base: BaseDep, auditar: AuditorDep, reglas: ReglasDep,
+    app: RulesEngine, quien: Annotated[str, Depends(visitante)],
 ) -> QueryResponse | MultiResponse | RuleProposal:
+    if get_settings().demo_mode and not body.previous:
+        # Las preguntas de ejemplo tienen su SQL guardado: no gastan la IA
+        sql = traducir_errores(lambda: sql_guardado(app, base.perfil.nombre, body.question), base)
+        if sql:
+            guardada = traducir_errores(
+                lambda: ejecutar_guardado(sql, body.question, base, auditar), base)
+            return a_respuesta(guardada.sql, guardada.resultado, base.perfil,
+                               guardada.complementos)
+    cobrar_pregunta(quien)
     anterior = Anterior(body.previous.question, body.previous.sql) if body.previous else None
     respuesta = traducir_errores(
         lambda: responder(body.question, base, auditar, anterior, reglas), base)
@@ -217,7 +231,7 @@ def execute(body: ExecuteRequest, base: BaseDep, auditar: AuditorDep) -> QueryRe
     return a_respuesta(respuesta.sql, respuesta.resultado, base.perfil, respuesta.complementos)
 
 
-@router.post("/plan")
+@router.post("/plan", dependencies=[Depends(cuota_de_preguntas)])
 def plan(body: ExecuteRequest, base: BaseDep, auditar: AuditorDep) -> PlanResponse:
     """Explica por qué tarda una consulta y sugiere un índice si ayuda."""
     analisis = traducir_errores(lambda: analizar(body.sql, body.question, base, auditar), base)

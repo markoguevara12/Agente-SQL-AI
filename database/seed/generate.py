@@ -13,6 +13,7 @@ Los montos se calculan en céntimos (enteros) para no arrastrar errores de redon
 """
 
 import argparse
+import os
 import random
 import sys
 import time
@@ -387,7 +388,9 @@ def main() -> None:
     parser.add_argument("--reset", action="store_true", help="borra los datos actuales")
     args = parser.parse_args()
 
-    env = dotenv_values(RAIZ / ".env")
+    # Las variables del entorno ganan: así se carga otra base (Neon) sin tocar el .env
+    env = dotenv_values(RAIZ / ".env") | {
+        k: v for k, v in os.environ.items() if k.startswith("POSTGRES_")}
     if not env:
         sys.exit("Falta el archivo .env (copialo de .env.example).")
     comienzo = time.perf_counter()

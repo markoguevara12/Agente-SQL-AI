@@ -175,6 +175,11 @@ def ejecutar_editado(
         raise ErrorConsulta(f"Error en el SQL: {error.detalle_sql}", error.sql) from error
 
 
+def ejecutar_guardado(sql: str, pregunta: str, base: Base, auditar: Auditor) -> Respuesta:
+    """Una pregunta de ejemplo con su SQL guardado: no llama a la IA, pero pasa por security/."""
+    return _validar_y_ejecutar(pregunta, sql, base, auditar)
+
+
 def _varias(
     pregunta: str, partes: list[ParteSQL], base: Base, auditar: Auditor, reglas: Reglas
 ) -> Respuestas:

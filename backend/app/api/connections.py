@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Engine, literal, select
 from sqlalchemy.exc import DBAPIError
 
-from app.api.errors import http_error
+from app.api.errors import fuera_de_la_demo, http_error
 from app.api.status import DatabaseInfo, PerfilesDep, describir, elegir_base, sin_conexion
 from app.config import get_settings
 from app.db import conexiones as db
@@ -31,11 +31,6 @@ def mismo_sitio(request: Request) -> None:
     origen = request.headers.get("origin")
     if origen and urlsplit(origen).netloc != request.headers.get("host"):
         raise http_error(403, "Ese pedido viene de otro sitio.")
-
-
-def fuera_de_la_demo() -> None:
-    if get_settings().demo_mode:
-        raise http_error(403, "Disponible en la versión local.")
 
 
 # La lista es lo único que responde en la demo
@@ -162,7 +157,8 @@ def connections(engine: ConnectionsEngine, x_admin_key: AdminKey = "") -> Connec
     def leer() -> list[ConnectionInfo]:
         with engine.connect() as conn:
             return [_info(c) for c in db.listar(conn)
-                    if con_clave or not c.perfil.solo_administrador]
+                    if (con_clave or not c.perfil.solo_administrador)
+                    and (not settings.demo_mode or c.perfil.nombre in settings.bases_de_la_demo)]
 
     visibles = _traducir(leer)
     if settings.demo_mode:

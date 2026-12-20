@@ -102,20 +102,16 @@ Hoy conectar otra base requiere un `INSERT` en `perfiles` de `agente_app`. Agreg
 
 ## 6. Preparación para la demo pública
 
-Para que la versión de Render deje buena impresión, el modo administrador y la pantalla de Conexiones **se ven** en la demo, pero protegidos y sin riesgo:
+Hecha. Lo que hace la demo y cómo desplegarla está en docs/DESPLIEGUE.md. Cambios respecto de la
+idea original, decididos al implementarla:
 
-- **Botón "Modo administrador"** visible en el menú lateral. Al tocarlo pide una contraseña.
-  - La contraseña sale de una variable de entorno (`ADMIN_KEY`), configurada en Render. Nunca escrita en el código ni en el repositorio, porque el repo es público.
-  - Límite de intentos (por ejemplo, 5 por IP cada 15 minutos) para evitar que la adivinen.
-- **Modo demostración** (`DEMO_MODE=true` en Render):
-  - En modo administrador, el agente propone el SQL, explica qué hace y su impacto, y al aprobar lo ejecuta **dentro de una transacción que siempre se revierte** (`ROLLBACK`). Se muestra el resultado y un aviso claro: "Demo: los cambios se revirtieron". Así se ve el flujo completo sin modificar la base.
-  - Las operaciones que no se pueden revertir en una transacción (por ejemplo, algunas de DDL en ciertos motores) se muestran solo como propuesta, sin ejecutar.
-  - La pantalla **Conexiones** se ve con su lista y su formulario, pero "Probar conexión" y "Guardar" quedan deshabilitados con el mensaje "Disponible en la versión local". El servidor no se conecta a bases externas en la demo.
-  - Como respaldo, la base de la demo se restaura sola una vez al día.
-- En la versión local (`DEMO_MODE=false`), todo funciona de verdad, como hasta ahora.
-- `.env.example` documenta `DEMO_MODE`, `ADMIN_ENABLED`, `ADMIN_KEY` y `CONNECTIONS_UI_ENABLED`, sin valores reales.
-- En la pantalla de inicio, 4 o 5 preguntas sugeridas sobre Distribuidora Pura Vida que se ejecutan con un clic.
-- Mensajes de error amables y en español (por ejemplo, cuando Gemini llega a su límite o una pregunta no se puede responder con la base).
+- El modo administrador se abre sin clave (`ADMIN_KEY` queda para la versión local), con un aviso
+  visible. Lo aprobado se ejecuta en una transacción con tiempo máximo corto que siempre se
+  revierte; lo que no se puede revertir queda solo como propuesta.
+- Solo se ven Pura Vida (por defecto) y RNAcentral, fijas.
+- La IA tiene tope por visitante (10 por hora, 30 por día) y uno diario para todo el sitio; las
+  preguntas de ejemplo usan su SQL guardado y no gastan IA.
+- Sin restauración diaria: con la reversión no hace falta. Recrear la base está documentado.
 
 ## 7. Avatar animado (identidad de la app)
 

@@ -81,6 +81,11 @@ function ProposalReview({
       />
 
       <form onSubmit={handleSubmit} className="mt-4 space-y-3 border-t border-line pt-4">
+        {proposal.can_run === false && (
+          <p className="text-sm text-muted">
+            En la demo no se ejecuta: no se puede revertir dentro de una transacción.
+          </p>
+        )}
         {proposal.confirmation && (
           <div>
             <p className="mb-2 text-danger">{proposal.risk}</p>
@@ -113,7 +118,11 @@ function ProposalReview({
           />
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="submit" disabled={busy || !confirmed} className="button-primary">
+          <button
+            type="submit"
+            disabled={busy || !confirmed || proposal.can_run === false}
+            className="button-primary"
+          >
             {busy ? "Trabajando…" : "Aprobar y ejecutar"}
           </button>
           <button type="button" disabled={busy} onClick={onReject} className="button-quiet">
@@ -147,8 +156,11 @@ function OutcomeView({ outcome }: { outcome: Outcome }) {
 }
 
 /** `current` es la base elegida en el menú. Acá se puede elegir otra, aun las que no consultan. */
-export function AdminPanel({ current }: { current: string | null }) {
-  const key = useAdminKey();
+/** `demo`: se entra sin clave, y lo que se aprueba se ejecuta y se revierte. */
+export function AdminPanel({ current, demo = false }: { current: string | null; demo?: boolean }) {
+  const storedKey = useAdminKey();
+  // En la demo el backend no pide clave: cualquier valor sirve para seguir adelante
+  const key = demo ? "demo" : storedKey;
   const [databases, setDatabases] = useState<Database[] | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const [request, setRequest] = useState("");

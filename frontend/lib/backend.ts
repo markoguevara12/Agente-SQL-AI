@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { DATABASE_COOKIE } from "./database-cookie";
+import { visitorHeaders } from "./visitor";
 import type { Database } from "./types";
 
 // Solo para código de servidor: el navegador no conoce la dirección del backend.
@@ -40,6 +41,7 @@ export async function forward(path: string, request: Request) {
       headers: {
         "Content-Type": "application/json",
         "X-Admin-Key": request.headers.get("X-Admin-Key") ?? "",
+        ...visitorHeaders(request),
       },
       body: (await request.text()) || undefined,
       signal: AbortSignal.timeout(240_000),

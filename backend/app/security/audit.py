@@ -26,7 +26,7 @@ class ErrorAuditoria(Exception):
 @dataclass(frozen=True)
 class Registro:
     pregunta: str
-    estado: Literal["propuesta", "aprobada", "ejecutada", "rechazada", "error"]
+    estado: Literal["propuesta", "aprobada", "ejecutada", "revertida", "rechazada", "error"]
     sql: str | None = None
     modo: Literal["consulta", "administrador"] = "consulta"
     aprobado_por: str | None = None

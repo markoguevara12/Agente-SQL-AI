@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from sqlalchemy import Engine, text
 
 from app.agent.llm import ErrorIA, completar
+from app.config import get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +62,8 @@ def preguntas_de_ejemplo(app: Engine, base: str, esquema: str) -> list[str]:
                 "SELECT preguntas, esquema FROM preguntas_ejemplo WHERE base = :base"),
                 {"base": base}).one_or_none()
         anteriores = list(fila.preguntas) if fila else []
-        if fila and fila.esquema == huella:
+        # En la demo no se regeneran: cada una tiene su SQL guardado, que vale para estas
+        if fila and (fila.esquema == huella or get_settings().demo_mode):
             return anteriores
         fallo = _fallos.get((base, huella))
         if fallo is not None and time.monotonic() - fallo < ESPERA_TRAS_FALLO:
@@ -77,7 +79,7 @@ def preguntas_de_ejemplo(app: Engine, base: str, esquema: str) -> list[str]:
                 INSERT INTO preguntas_ejemplo (base, preguntas, esquema)
                 VALUES (:base, :preguntas, :huella)
                 ON CONFLICT (base) DO UPDATE SET preguntas = excluded.preguntas,
-                    esquema = excluded.esquema, creadas = now()"""),
+                    esquema = excluded.esquema, creadas = now(), consultas = NULL"""),
                 {"base": base, "preguntas": nuevas, "huella": huella})
         return nuevas
 
@@ -94,3 +96,22 @@ def _generar(esquema: str) -> list[str]:
     except ValidationError as error:
         raise ErrorIA("La IA no devolvió preguntas válidas.") from error
     return list(dict.fromkeys(preguntas))[:CANTIDAD]  # sin repetidas
+
+
+def sql_guardado(app: Engine, base: str, pregunta: str) -> str | None:
+    """El SQL guardado de una pregunta de ejemplo, si es exactamente una de ellas."""
+    with app.connect() as conn:
+        fila = conn.execute(text(
+            "SELECT preguntas, consultas FROM preguntas_ejemplo WHERE base = :base"),
+            {"base": base}).one_or_none()
+    if not fila or not fila.consultas:
+        return None
+    texto = " ".join(pregunta.split())
+    return next((sql for p, sql in zip(fila.preguntas, fila.consultas, strict=True)
+                 if sql and " ".join(p.split()) == texto), None)
+
+
+def guardar_consultas(app: Engine, base: str, consultas: list[str | None]) -> None:
+    with app.begin() as conn:
+        conn.execute(text("UPDATE preguntas_ejemplo SET consultas = :c WHERE base = :base"),
+                     {"base": base, "c": consultas})

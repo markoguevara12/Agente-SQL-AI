@@ -2,13 +2,30 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AdminGate } from "@/components/admin-gate";
 import { AdminPanel } from "@/components/admin-panel";
-import { readDatabases } from "@/lib/backend";
+import { readBackend, readDatabases } from "@/lib/backend";
 
 export const metadata: Metadata = { title: "Administrar" };
 
 async function LoadedPanel() {
-  const { current } = await readDatabases();
-  return <AdminPanel current={current?.name ?? null} />;
+  const [{ current }, status] = await Promise.all([
+    readDatabases(),
+    readBackend<{ demo?: boolean }>("/admin/status"),
+  ]);
+  const demo = status?.demo ?? false;
+  return (
+    <>
+      {demo && (
+        <p
+          role="note"
+          className="mb-2 rounded-lg border border-accent-line bg-accent/10 px-4 py-3 text-sm"
+        >
+          <strong className="font-semibold">Demo:</strong> lo que apruebes se ejecuta y se
+          revierte. Ves el resultado, pero la base no cambia.
+        </p>
+      )}
+      <AdminPanel current={current?.name ?? null} demo={demo} />
+    </>
+  );
 }
 
 export default function AdminPage() {

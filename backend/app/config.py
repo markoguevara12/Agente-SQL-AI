@@ -39,6 +39,18 @@ class Settings(BaseSettings):
 
     # Demo pública. En Render arranca así aunque se olvide definirla: ahí cualquiera puede entrar
     demo_mode: bool = Field(default_factory=lambda: "RENDER" in os.environ)
+    # Las únicas bases de la demo, separadas por comas. La primera es la que se abre.
+    demo_bases: str = "postgresql,rnacentral"
+    # Next la manda junto con la IP del visitante: sin ella, el backend no le cree esa IP
+    demo_proxy_secret: SecretStr | None = None
+    # Tope de uso de la IA. El global queda por debajo del límite gratuito del modelo.
+    demo_preguntas_por_hora: int = Field(default=10, ge=1)
+    demo_preguntas_por_dia: int = Field(default=30, ge=1)
+    demo_llamadas_por_dia: int = Field(default=400, ge=1)
+    # Lo que se aprueba en la demo se revierte; mientras tanto, nada bloquea la base por mucho
+    demo_admin_timeout_seconds: int = Field(default=5, ge=1, le=60)
+    demo_lock_timeout_seconds: int = Field(default=2, ge=1, le=60)
+    demo_idle_timeout_seconds: int = Field(default=10, ge=1, le=600)
 
     # Modo administrador. Apagado salvo que se active en .env.
     admin_enabled: bool = False
@@ -47,13 +59,16 @@ class Settings(BaseSettings):
     postgres_admin_password: SecretStr | None = None
     admin_timeout_seconds: int = Field(default=60, ge=1, le=3600)
 
+    @property
+    def bases_de_la_demo(self) -> list[str]:
+        return [b.strip() for b in self.demo_bases.split(",") if b.strip()]
+
     @model_validator(mode="after")
     def _administrador_completo(self):
-        if self.admin_enabled and self.demo_mode:
-            raise ValueError("La demo todavía no admite el modo administrador: los cambios que se "
-                             "aprueben serían reales. Poné ADMIN_ENABLED=false")
         if self.admin_enabled:
-            if not self.admin_key or len(self.admin_key.get_secret_value()) < 16:
+            # En la demo se entra sin clave: todo lo que se aprueba se revierte
+            clave_corta = not self.admin_key or len(self.admin_key.get_secret_value()) < 16
+            if clave_corta and not self.demo_mode:
                 raise ValueError("ADMIN_ENABLED=true exige una ADMIN_KEY de 16 caracteres o más")
             if not self.postgres_admin_user or not self.postgres_admin_password:
                 raise ValueError("ADMIN_ENABLED=true exige POSTGRES_ADMIN_USER y su contraseña")
