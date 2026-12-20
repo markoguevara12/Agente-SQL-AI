@@ -14,6 +14,8 @@ from typing import Any, Literal
 from sqlglot import exp, parse_one
 from sqlglot.errors import SqlglotError
 
+from app.agent.complementos import Totales
+
 MAX_MEDIDAS = 3
 
 # Palabras del nombre de la columna, sin tildes
@@ -154,7 +156,7 @@ def _periodo(columna: str, valor: Any, nombrar: Callable[[Any], str]) -> Periodo
 
 def tarjetas_de_serie(
     datos: list[tuple[Periodo, float]], sumable: bool, palabras: set[str], formato: str,
-    texto: Callable[[float, str], str],
+    texto: Callable[[float, str], str], totales: Totales | None = None,
 ) -> list[Tarjeta]:
     """Una medida a lo largo del tiempo. Sin sumar, hace falta un solo valor por período."""
     por_periodo: dict[Periodo, float] = {}
@@ -170,9 +172,12 @@ def tarjetas_de_serie(
     valores = [v for _, v in base]
     tarjetas = []
     if sumable:
-        tarjetas.append(Tarjeta("Total", texto(sum(v for _, v in serie), formato),
+        # De la consulta de totales, sobre todos los datos; sin ella, de las filas completas
+        total = totales.suma if totales and totales.suma is not None else sum(
+            v for _, v in serie)
+        tarjetas.append(Tarjeta("Total", texto(total, formato),
                                 f"{serie[0][0].etiqueta} a {serie[-1][0].etiqueta}",
-                                valor=sum(v for _, v in serie)))
+                                valor=total))
     if formato != "percent" and not palabras & PROMEDIOS:
         tarjetas.append(Tarjeta("Promedio", texto(sum(valores) / len(valores), formato),
                                 "por período" if len(base) == len(serie) else "por período completo",
@@ -206,23 +211,36 @@ def _variacion(
 def tarjetas_de_lista(
     datos: list[tuple[str | None, float]], sumable: bool, palabras: set[str], formato: str,
     texto: Callable[[float, str], str], completa: bool, por: str | None,
+    totales: Totales | None = None, filas: int | None = None,
 ) -> list[Tarjeta]:
-    """Una medida por categoría o por registro."""
+    """Una medida por categoría o por registro.
+
+    Con totales, las cifras salen de la consulta aparte sobre todos los datos; sin ellos, de las
+    filas, que entonces están todas (el llamador no pide tarjetas de filas cortadas).
+    """
     valores = [v for _, v in datos]
-    if len(valores) < 2:
+    filas = filas if filas is not None else len(valores)
+    if len(valores) < 2 or filas < 2:
         return []
+    suma = totales.suma if totales else sum(valores)
+    promedio = totales.promedio if totales else sum(valores) / len(valores)
+    cifras = [("Máximo", totales.maximo if totales else max(valores)),
+              ("Mínimo", totales.minimo if totales else min(valores))]
     tarjetas = []
-    if sumable:
-        tarjetas.append(Tarjeta("Total", texto(sum(valores), formato),
-                                f"de las {len(valores)} filas" + ("" if completa else " mostradas"),
-                                valor=sum(valores)))
+    if sumable and suma is not None:
+        tarjetas.append(Tarjeta("Total", texto(suma, formato),
+                                f"de las {texto(filas, 'integer')} filas" + ("" if completa or totales
+                                                           else " mostradas"),
+                                valor=suma))
     # El promedio simple de porcentajes o de promedios ignora cuánto pesa cada uno
-    if formato != "percent" and not palabras & PROMEDIOS:
-        tarjetas.append(Tarjeta("Promedio", texto(sum(valores) / len(valores), formato),
-                                f"por {por}" if por else "por fila",
-                                valor=sum(valores) / len(valores)))
-    for etiqueta, limite in (("Máximo", max(valores)), ("Mínimo", min(valores))):
+    if formato != "percent" and not palabras & PROMEDIOS and promedio is not None:
+        tarjetas.append(Tarjeta("Promedio", texto(promedio, formato),
+                                f"por {por}" if por else "por fila", valor=promedio))
+    for etiqueta, limite in cifras:
+        if limite is None:
+            continue
         iguales = [nombre for nombre, v in datos if v == limite]
-        detalle = iguales[0] if len(iguales) == 1 else f"en {len(iguales)} casos"
+        detalle = (iguales[0] if len(iguales) == 1 else f"en {len(iguales)} casos"
+                   if iguales else None)
         tarjetas.append(Tarjeta(etiqueta, texto(limite, formato), detalle, valor=limite))
     return tarjetas

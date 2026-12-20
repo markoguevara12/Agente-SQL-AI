@@ -170,7 +170,8 @@ def ejecutar_consulta(
     """
     with errores_claros(base):
         elegida = _abrir(base)
-        respuesta = ejecutar_editado(sql, pregunta, elegida, _auditor(elegida))
+        respuesta = ejecutar_editado(sql, pregunta, elegida, _auditor(elegida),
+                                     complementar=False)
     resultado = respuesta.resultado
     return ResultadoConsulta(sql=respuesta.sql, columnas=resultado.columnas, filas=resultado.filas,
                              truncado=resultado.truncado, duracion_ms=resultado.duracion_ms)

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { buildCharts, measureOptions } from "./chart.ts";
+import { buildCharts, chartData, measureOptions } from "./chart.ts";
 import { toCsv } from "./csv.ts";
 import { formatCell, formatCompact, formatPeriod } from "./format.ts";
 import { statusTone } from "./status.ts";
@@ -126,4 +126,24 @@ test("formatos", () => {
   assert.equal(formatPeriod("2026-09"), "set 2026");
   assert.equal(formatPeriod("2026-09-05T00:00:00"), "5 set 2026");
   assert.equal(formatPeriod("2026"), "2026");
+});
+
+test("muchas categorías: el gráfico usa las filas que agrupó la base, con «Otros» al final", () => {
+  // 500 filas cortadas por el tope: sin el gráfico de la base no se grafica nada
+  const cut = { ...data(["region", "total:integer"], many(500)), complete: false };
+  assert.deepEqual(kinds(cut), []);
+  // La base mandó las 15 más grandes y el resto sumado en «Otros», que pesa más que cada una
+  const grouped = [...many(15).reverse(), ["Otros", 9000] as Cell[]];
+  const chart = { columns: ["region", "total"], rows: grouped, others: true };
+  const [spec] = buildCharts(chartData({ ...cut, chart }), [1]);
+  assert.equal(spec.kind, "bars");
+  assert.equal(spec.points.length, 16);
+  assert.equal(spec.points[0].label, "c14");
+  // Ni suma ni agrupa en el navegador: los valores son los de la base
+  assert.deepEqual(spec.points.at(-1), { label: "Otros", s0: 9000 });
+});
+
+test("sin gráfico de la base, se grafican las filas del resultado", () => {
+  const result = data(["region", "total:integer"], many(5));
+  assert.equal(chartData({ ...result, chart: null }).rows, result.rows);
 });

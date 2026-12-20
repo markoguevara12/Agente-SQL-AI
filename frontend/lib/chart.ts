@@ -25,7 +25,9 @@ export type Measure = { label: string; columns: number[] };
 type Data = Pick<
   QueryResult,
   "columns" | "rows" | "titles" | "formats" | "additive" | "complete"
->;
+> & { others?: boolean };
+
+const OTHERS = "Otros";
 
 const PERIOD = /^\d{4}(-\d{2}(-\d{2}(T[\d:.]+([+-][\d:]+|Z)?)?)?)?$/;
 
@@ -81,6 +83,17 @@ export function measureOptions(data: Data): Measure[] {
   return [...groups, ...single].filter(({ columns }) => buildCharts(data, columns).length > 0);
 }
 
+/**
+ * Lo que se grafica: si la base mandó el gráfico agrupado (las más grandes y el resto en
+ * «Otros»), esas filas; si no, las del resultado. El navegador no agrupa ni suma filas.
+ */
+export function chartData<T extends Data & { chart?: { rows: Cell[][]; others: boolean } | null }>(
+  result: T,
+): T {
+  if (!result.chart) return result;
+  return { ...result, rows: result.chart.rows, complete: true, others: result.chart.others };
+}
+
 /** Los gráficos que sirven para el resultado. El primero es el que se muestra. */
 export function buildCharts(data: Data, measures: number[]): ChartSpec[] {
   if (data.rows.length < 2 || measures.length === 0) return [];
@@ -123,7 +136,7 @@ function overTime(
 }
 
 function byCategory(data: Data, categories: number[], measures: number[]): ChartSpec[] {
-  const { rows, titles, additive, complete } = data;
+  const { rows, titles, additive, complete, others } = data;
   const [measure] = measures;
   if (categories.length === 2 && measures.length === 1) {
     const charts = crossed(rows, categories, measure, additive[measure]);
@@ -140,6 +153,9 @@ function byCategory(data: Data, categories: number[], measures: number[]): Chart
   // Etiquetas repetidas: el gráfico mezclaría filas distintas
   if (hasRepeated(points)) return [];
   points.sort((a, b) => sortValue(b.s0) - sortValue(a.s0));
+  // «Otros» junta muchas categorías: va al final aunque sume más que cada una
+  const rest = others ? points.findIndex((point) => point.label === OTHERS) : -1;
+  if (rest >= 0) points.push(...points.splice(rest, 1));
 
   const spec = (kind: ChartKind): ChartSpec => ({
     kind,

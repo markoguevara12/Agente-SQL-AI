@@ -11,6 +11,7 @@ from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Literal
 
+from app.agent.complementos import Complementos, Totales
 from app.agent.dashboard import (
     MAX_MEDIDAS, Consulta, Tarjeta, es_sumable, leer_consulta, leer_periodos,
     marcar_incompletos, tarjetas_de_lista, tarjetas_de_serie,
@@ -63,11 +64,29 @@ class Presentacion:
     completo: bool
 
 
+@dataclass(frozen=True)
+class Columnas:
+    """Qué columnas miden y cuál nombra cada fila, para armar las consultas de complemento."""
+
+    medidas: list[int]
+    ejes: list[int]
+    sumables: list[bool]
+    con_tarjetas: bool  # un resumen por categoría o por período, no una lista de registros
+    eje_fecha: int | None
+
+
+def leer_columnas(resultado: Resultado, sql: str, dialecto: str | None) -> Columnas:
+    lectura = _Lectura(resultado, None, leer_consulta(sql, dialecto), date.today())
+    return Columnas(lectura.medidas, lectura.ejes, lectura.sumables,
+                    lectura.con_tarjetas(), lectura.eje_fecha)
+
+
 def presentar(
     resultado: Resultado, moneda: str | None, sql: str = "", dialecto: str | None = None,
-    hoy: date | None = None,
+    hoy: date | None = None, complementos: Complementos | None = None,
 ) -> Presentacion:
-    lectura = _Lectura(resultado, moneda, leer_consulta(sql, dialecto), hoy or date.today())
+    lectura = _Lectura(resultado, moneda, leer_consulta(sql, dialecto), hoy or date.today(),
+                       complementos)
     return Presentacion(lectura.titulos, lectura.formatos, lectura.simbolo, lectura.resumen(),
                         lectura.sumables, lectura.tarjetas(), lectura.completo)
 
@@ -161,8 +180,10 @@ def titulo(columna: str) -> str:
 class _Lectura:
     """Qué columnas miden, cuáles nombran la fila y cuál es la fecha."""
 
-    def __init__(self, resultado: Resultado, moneda: str | None, consulta: Consulta, hoy: date):
+    def __init__(self, resultado: Resultado, moneda: str | None, consulta: Consulta, hoy: date,
+                 complementos: Complementos | None = None):
         self.filas, self.truncado = resultado.filas, resultado.truncado
+        self.complementos = complementos
         self.columnas = resultado.columnas
         self.simbolo = SIMBOLOS.get(moneda, moneda + ESPACIO) if moneda else None
         self.titulos = [titulo(c) for c in self.columnas]
@@ -194,31 +215,46 @@ class _Lectura:
     def etiqueta(self, fila: list[Any]) -> str | None:
         return ", ".join(self.valor(fila, i) for i in self.nombres[:2]) or None
 
-    def tarjetas(self) -> list[list[Tarjeta]]:
+    def con_tarjetas(self) -> bool:
         # Con identificador y fecha, o muchos datos de texto, cada fila es un registro (una venta
         # con su cliente, vendedor y sucursal) y no un resumen. La misma regla está en chart.ts
         con_id = any(t.endswith("ID") for t in self.titulos)
         textos = [i for i in self.nombres if i != self.eje_fecha]
         registros = (self.eje_fecha is not None and con_id) or len(textos) > MAX_TEXTOS
-        if not self.filas or registros or len(self.medidas) > MAX_MEDIDAS:
+        return bool(self.filas) and not registros and 0 < len(self.medidas) <= MAX_MEDIDAS
+
+    def tarjetas(self) -> list[list[Tarjeta]]:
+        if not self.con_tarjetas():
             return [[] for _ in self.columnas]
         return [self._de_columna(i) if i in self.medidas else [] for i in range(len(self.columnas))]
+
+    def _totales(self, i: int) -> Totales | None:
+        if self.complementos is None:
+            return None
+        return self.complementos.totales.get(self.columnas[i])
 
     def _de_columna(self, i: int) -> list[Tarjeta]:
         if len(self.filas) == 1:
             return [Tarjeta(self.titulos[i], self.valor(self.filas[0], i),
                             self.etiqueta(self.filas[0]), valor=self.filas[0][i])]
+        totales = self._totales(i)
+        # Las cifras clave salen de la consulta de totales, sobre todos los datos. Sin ella, de
+        # filas cortadas por el tope no se calcula ninguna: serían de una parte.
+        if totales is None and self.truncado:
+            return []
         comunes = self.sumables[i], _palabras(self.columnas[i]), self.formatos[i], self.cifra
-        if self.periodos:
+        if self.periodos and not self.truncado:
             serie = tarjetas_de_serie(
                 [(p, fila[i]) for p, fila in zip(self.periodos, self.filas, strict=True)
-                 if fila[i] is not None], *comunes)
+                 if fila[i] is not None], *comunes, totales)
             if serie:
                 return serie
         por = self.titulos[self.nombres[0]] if len(self.nombres) == 1 else None
+        filas = self.complementos.filas if self.complementos else len(self.filas)
         return tarjetas_de_lista(
             [(self.etiqueta(fila), fila[i]) for fila in self.filas if fila[i] is not None],
-            *comunes, self.completo, por[0].lower() + por[1:] if por and por != "Nombre" else None)
+            *comunes, self.completo, por[0].lower() + por[1:] if por and por != "Nombre" else None,
+            totales, filas)
 
     # --- Frase -----------------------------------------------------------------------
 

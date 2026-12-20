@@ -147,6 +147,10 @@ export type QueryResult = {
   complete: boolean;
   /** Por columna, las cifras clave de esa medida. */
   kpis: Kpi[][];
+  /** Filas del resultado completo, sin el tope. Sale de una consulta aparte. */
+  total_rows?: number | null;
+  /** Con muchas categorías: las más grandes y el resto en «Otros», agrupado por la base. */
+  chart?: { columns: string[]; rows: Cell[][]; others: boolean } | null;
 };
 
 export type TableSchema = {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { buildCharts, measureOptions, type ChartKind } from "@/lib/chart";
+import { buildCharts, chartData, measureOptions, type ChartKind } from "@/lib/chart";
 import { tableWidth } from "@/lib/table-layout";
 import type { QueryResult } from "@/lib/types";
 import { KpiCards } from "./kpi-cards";
@@ -19,7 +19,9 @@ export function isSingleFigure({ rows, kpis, formats }: QueryResult) {
 }
 
 export function ResultView({ result }: { result: QueryResult }) {
-  const options = measureOptions(result);
+  // Con muchas categorías, el gráfico usa las filas que agrupó la base, con «Otros»
+  const plotted = chartData(result);
+  const options = measureOptions(plotted);
   const [selected, setSelected] = useState(0);
   const [kind, setKind] = useState<ChartKind | null>(null);
 
@@ -33,7 +35,7 @@ export function ResultView({ result }: { result: QueryResult }) {
   }
 
   const measure = options[selected] ?? options[0];
-  const charts = measure ? buildCharts(result, measure.columns) : [];
+  const charts = measure ? buildCharts(plotted, measure.columns) : [];
   const chart = charts.find((spec) => spec.kind === kind) ?? charts[0];
   // Las tarjetas hablan de una sola medida: la primera de las graficadas
   const column = measure?.columns[0] ?? result.kpis.findIndex((cards) => cards.length > 0);
@@ -58,15 +60,22 @@ export function ResultView({ result }: { result: QueryResult }) {
         className={`grid grid-cols-[minmax(0,1fr)] gap-4 ${sideBySide ? "@min-[900px]:grid-cols-[minmax(0,1fr)_minmax(40%,max-content)]" : ""}`}
       >
         {chart && (
-          <ResultChart
-            result={result}
-            options={options}
-            measure={measure}
-            charts={charts}
-            chart={chart}
-            onMeasure={setSelected}
-            onKind={setKind}
-          />
+          <div className="min-w-0 space-y-1">
+            <ResultChart
+              result={plotted}
+              options={options}
+              measure={measure}
+              charts={charts}
+              chart={chart}
+              onMeasure={setSelected}
+              onKind={setKind}
+            />
+            {result.chart?.others && (
+              <p className="text-sm text-muted">
+                Las {result.chart.rows.length - 1} más grandes; el resto, sumado en «Otros».
+              </p>
+            )}
+          </div>
         )}
         <ResultTable result={result} />
       </div>

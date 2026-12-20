@@ -4,6 +4,7 @@ from datetime import date
 
 import pytest
 
+from app.agent.complementos import Complementos, Totales
 from app.agent.dashboard import leer_consulta
 from app.agent.presentation import presentar
 from app.db.executor import Resultado
@@ -94,7 +95,21 @@ def test_categorias():
 def test_un_top_no_es_el_total(sql, truncado):
     p = leer(["provincia", "ventas"], [["A", 30], ["B", 15]], sql, truncado)
     assert not p.completo
-    assert cifras(p)["Total"][1] == "de las 2 filas mostradas"
+    if truncado:
+        # Filas cortadas por el tope y sin la consulta de totales: ninguna cifra
+        assert cifras(p) == {}
+    else:
+        assert cifras(p)["Total"][1] == "de las 2 filas mostradas"
+
+
+def test_las_cifras_salen_de_los_totales_y_no_de_las_filas():
+    """Llegaron 2 de 40 filas: el total, el promedio y los extremos son de las 40."""
+    resultado = Resultado(["provincia", "ventas"], [["A", 30], ["B", 15]], True, 1, [False] * 2)
+    extra = Complementos(40, {"ventas": Totales(suma=900, promedio=22.5, maximo=30, minimo=2)})
+    p = presentar(resultado, "CRC", SQL, "postgres", HOY, extra)
+    assert cifras(p) == {"Total": ("900", "de las 40 filas"),
+                         "Promedio": ("22,5", "por provincia"),
+                         "Máximo": ("30", "A"), "Mínimo": ("2", None)}
 
 
 @pytest.mark.parametrize("columna, sql", [

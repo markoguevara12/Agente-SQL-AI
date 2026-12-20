@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, StringConstraints
 from sqlalchemy.exc import DBAPIError
 
+from app.agent.complementos import Complementos
 from app.agent.llm import ErrorIA, LimiteIA
 from app.agent.plan_analyzer import analizar
 from app.agent.presentation import Formato, presentar
@@ -66,6 +67,14 @@ class Kpi(BaseModel):
     spark: list[float]
 
 
+class ChartData(BaseModel):
+    """Filas para el gráfico, agrupadas por la base: las más grandes y el resto en «Otros»."""
+
+    columns: list[str]
+    rows: list[list[Any]]
+    others: bool
+
+
 class QueryResponse(BaseModel):
     sql: str
     columns: list[str]
@@ -79,6 +88,8 @@ class QueryResponse(BaseModel):
     additive: list[bool]  # columnas cuyos valores se pueden sumar
     complete: bool  # las filas son todas las partes del total
     kpis: list[list[Kpi]]  # por columna
+    total_rows: int | None = None  # filas del resultado completo, sin el tope
+    chart: ChartData | None = None
 
 
 class PartResponse(BaseModel):
@@ -129,8 +140,11 @@ class PlanResponse(BaseModel):
     can_propose: bool
 
 
-def a_respuesta(sql: str, resultado: Resultado, perfil: Perfil) -> QueryResponse:
-    presentacion = presentar(resultado, perfil.moneda, sql, MOTORES[perfil.motor].dialecto)
+def a_respuesta(
+    sql: str, resultado: Resultado, perfil: Perfil, extra: Complementos | None = None
+) -> QueryResponse:
+    presentacion = presentar(resultado, perfil.moneda, sql, MOTORES[perfil.motor].dialecto,
+                             complementos=extra)
     return QueryResponse(
         sql=sql,
         columns=resultado.columnas,
@@ -147,6 +161,10 @@ def a_respuesta(sql: str, resultado: Resultado, perfil: Perfil) -> QueryResponse
                    trend=t.variacion and KpiTrend(direction=t.variacion.sentido,
                                                   good=t.variacion.buena))
                for t in tarjetas] for tarjetas in presentacion.tarjetas],
+        total_rows=extra.filas if extra else None,
+        chart=ChartData(columns=extra.grafico_columnas, rows=extra.grafico_filas,
+                        others=extra.otros)
+        if extra and extra.grafico_filas is not None else None,
     )
 
 
@@ -185,9 +203,10 @@ def ask(
     if isinstance(respuesta, Respuestas):
         return MultiResponse(parts=[
             PartResponse(title=p.titulo, sql=p.sql, error=p.error,
-                         result=p.resultado and a_respuesta(p.sql, p.resultado, base.perfil))
+                         result=p.resultado and a_respuesta(p.sql, p.resultado, base.perfil,
+                                                            p.complementos))
             for p in respuesta.partes])
-    return a_respuesta(respuesta.sql, respuesta.resultado, base.perfil)
+    return a_respuesta(respuesta.sql, respuesta.resultado, base.perfil, respuesta.complementos)
 
 
 @router.post("/execute")
@@ -195,7 +214,7 @@ def execute(body: ExecuteRequest, base: BaseDep, auditar: AuditorDep) -> QueryRe
     """Corre SQL editado por el usuario. No usa la IA."""
     respuesta = traducir_errores(
         lambda: ejecutar_editado(body.sql, body.question, base, auditar), base)
-    return a_respuesta(respuesta.sql, respuesta.resultado, base.perfil)
+    return a_respuesta(respuesta.sql, respuesta.resultado, base.perfil, respuesta.complementos)
 
 
 @router.post("/plan")

@@ -9,7 +9,10 @@ from dataclasses import dataclass
 
 from sqlalchemy.exc import DBAPIError
 
+from app.agent import complementos as comp
+from app.agent.complementos import Complementos
 from app.agent.llm import ErrorIA
+from app.agent.presentation import leer_columnas
 from app.agent.rules import ReglaNoEntendida
 from app.agent.seleccion import describir_seleccion, elegir_tablas, mencionadas
 from app.agent.sql_generator import (
@@ -51,6 +54,7 @@ class ErrorConsulta(Exception):
 class Respuesta:
     sql: str
     resultado: Resultado
+    complementos: Complementos | None = None
 
 
 @dataclass(frozen=True)
@@ -61,6 +65,7 @@ class Parte:
     sql: str
     resultado: Resultado | None
     error: str | None
+    complementos: Complementos | None = None
 
 
 @dataclass(frozen=True)
@@ -155,12 +160,15 @@ def generar_sin_ejecutar(
 
 
 def ejecutar_editado(
-    sql: str, pregunta: str | None, base: Base, auditar: Auditor
+    sql: str, pregunta: str | None, base: Base, auditar: Auditor, complementar: bool = True
 ) -> Respuesta:
-    """Corre SQL escrito o editado por el usuario, con los mismos controles que el de la IA."""
+    """Corre SQL escrito o editado por el usuario, con los mismos controles que el de la IA.
+
+    complementar: suma las consultas de totales y del gráfico. MCP no las usa.
+    """
     etiqueta = "[SQL manual]" + (f" {pregunta}" if pregunta else "")
     try:
-        return _validar_y_ejecutar(etiqueta, sql, base, auditar)
+        return _validar_y_ejecutar(etiqueta, sql, base, auditar, complementar)
     except ErrorConsulta as error:
         if not error.detalle_sql:
             raise
@@ -189,7 +197,8 @@ def _varias(
             except (ErrorConsulta, SQLNoPermitido, *SIN_SQL) as otro:
                 resultado.append(Parte(parte.titulo, getattr(otro, "sql", sql), None, str(otro)))
                 continue
-        resultado.append(Parte(parte.titulo, respuesta.sql, respuesta.resultado, None))
+        resultado.append(Parte(parte.titulo, respuesta.sql, respuesta.resultado, None,
+                               respuesta.complementos))
     return Respuestas(resultado)
 
 
@@ -225,7 +234,7 @@ def _validar(pregunta: str, sql: str, base: Base, auditar: Auditor) -> str:
 
 
 def _validar_y_ejecutar(
-    pregunta: str, sql_original: str, base: Base, auditar: Auditor
+    pregunta: str, sql_original: str, base: Base, auditar: Auditor, complementar: bool = True
 ) -> Respuesta:
     sql = _validar(pregunta, sql_original, base, auditar)
     inicio = time.perf_counter()
@@ -252,4 +261,46 @@ def _validar_y_ejecutar(
 
     auditar(Registro(pregunta, "ejecutada", sql=sql, duracion_ms=resultado.duracion_ms,
                      filas=len(resultado.filas)))
-    return Respuesta(sql, resultado)
+    extra = _complementar(pregunta, sql, resultado, base, auditar) if complementar else None
+    return Respuesta(sql, resultado, extra)
+
+
+def _complementar(
+    pregunta: str, sql: str, resultado: Resultado, base: Base, auditar: Auditor
+) -> Complementos | None:
+    """Totales sobre todos los datos y, con muchas categorías, el gráfico con «Otros».
+
+    Si una falla, la respuesta sigue: sin totales no se muestran cifras de filas cortadas.
+    """
+    if len(resultado.filas) < 2:
+        return None
+    dialecto = base.motor.dialecto
+    columnas = leer_columnas(resultado, sql, dialecto)
+    if not columnas.con_tarjetas:
+        return None
+    medidas = [resultado.columnas[i] for i in columnas.medidas]
+    fila = _extra(f"{pregunta} (totales)", comp.sql_de_totales(sql, dialecto, medidas),
+                  base, auditar)
+    if fila is None:
+        return None
+    filas, totales = comp.leer_totales(medidas, fila.filas[0])
+    extra = Complementos(filas, totales)
+    una_categoria = len(columnas.ejes) == 1 and columnas.eje_fecha is None
+    if una_categoria and filas > comp.MAX_CATEGORIAS:
+        grafico = _extra(f"{pregunta} (gráfico)", comp.sql_de_grafico(
+            sql, dialecto, resultado.columnas, columnas.ejes[0], columnas.medidas,
+            columnas.sumables), base, auditar)
+        if grafico is not None:
+            extra = Complementos(filas, totales, grafico.columnas, grafico.filas,
+                                 otros=any(f[columnas.ejes[0]] == comp.OTROS
+                                           for f in grafico.filas))
+    return extra
+
+
+def _extra(pregunta: str, sql: str, base: Base, auditar: Auditor) -> Resultado | None:
+    """Una consulta de complemento: pasa por security/, se ejecuta y se audita como las demás."""
+    try:
+        return _validar_y_ejecutar(pregunta, sql, base, auditar, complementar=False).resultado
+    except (SQLNoPermitido, ErrorConsulta) as error:
+        logger.warning("Sin complemento (%s): %s", type(error).__name__, error)
+        return None
