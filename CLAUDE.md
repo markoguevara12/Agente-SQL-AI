@@ -22,6 +22,8 @@ Instrucciones para Claude Code en este proyecto. El plan completo está en `docs
 - Servidor MCP: SDK oficial de MCP para Python, versión 2 (`MCPServer`, no `FastMCP`), por stdio. Reutiliza el código de `backend/app`.
 
 - Despliegue: frontend en Vercel, backend en Render (plan gratis) y PostgreSQL en Neon (plan gratis), todo sin tarjeta. Oracle Cloud se descartó porque rechazó la tarjeta. Las credenciales de producción van en las variables de entorno de cada servicio, nunca en el repositorio. Antes de crear o cambiar algo en esos servicios, mostrá qué vas a hacer y esperá confirmación.
+  - Producción (etapa 9): la demo está en https://agente-sql-ai.vercel.app y el backend en https://mg-assistant-backend.onrender.com. Neon: proyecto `mg-assistant`, PostgreSQL 17 en AWS us-east-2, con `pura_vida` y `agente_app`. cron-job.org llama a `/ping` cada 10 minutos.
+  - Las variables de producción de la máquina local van en `.env.neon` (lo ignora git): conexión de Neon, contraseñas de los usuarios de la app, `DEMO_PROXY_SECRET`, `DEMO_IP_SALT` y `RNACENTRAL_PASSWORD`. Nunca se muestran ni se pegan en el chat.
 
 ## Estructura de carpetas
 
@@ -95,6 +97,10 @@ Completá esta sección a medida que se creen los scripts:
 - Preparar la demo en una base anterior (una sola vez): el script `13_demo.sh`, igual que los anteriores. Guardar el SQL de las preguntas de ejemplo para la demo (las nuevas gastan IA; las que ya tienen SQL solo se vuelven a probar): `cd backend && uv run python -m app.preparar_demo postgresql --preguntas ../database/demo/pura_vida.txt` y `uv run python -m app.preparar_demo rnacentral --preguntas ../database/demo/rnacentral.txt`
 - Desplegar la demo y recrear Pura Vida en Neon: docs/DESPLIEGUE.md
 - Imagen del backend para Render: `cd backend && docker build -t mg-assistant-backend .` (la describe `render.yaml`)
+- Desplegar: un push a main. Render reconstruye si cambia `backend/` y Vercel, el frontend. Comprobar el backend: `curl https://mg-assistant-backend.onrender.com/ping`
+- psql contra Neon, sin instalar nada: `docker run --rm -it --env-file .env.neon postgres:17 psql` (entra como dueño a `pura_vida`; `-d agente_app` para la base propia). Desde Git Bash, anteponé `MSYS_NO_PATHCONV=1`
+- Ver la auditoría de producción: `docker run --rm --env-file .env.neon postgres:17 psql -d agente_app -c "SELECT * FROM ejecuciones ORDER BY id DESC LIMIT 20"`
+- Cambiar las preguntas de ejemplo de la demo: editá `database/demo/pura_vida.txt` o `rnacentral.txt` (el inicio muestra las cinco primeras), corré `preparar_demo` en local (las que ya tienen SQL no gastan IA) y copiá las filas de `preguntas_ejemplo` a Neon, como dice docs/DESPLIEGUE.md
 - Servidor MCP: Claude Code lo encuentra por `.mcp.json` al abrir el proyecto (pide aprobarlo la primera vez; se revisa con `/mcp`). A mano: `cd backend && uv run python ../mcp_server/server.py`
 - Habilitar una base para MCP: en la pantalla Conexiones, con la clave de administrador, o a mano (`false` para apagarla; tiene efecto inmediato): `docker compose exec postgres sh -c 'psql -U $POSTGRES_USER -d $APP_DB -c "UPDATE perfiles SET mcp = true WHERE nombre = \$\$mi_base\$\$"'`
 - Activar el modo administrador: `ADMIN_ENABLED=true` en `.env` y reiniciar el backend. La clave para entrar es `ADMIN_KEY`

@@ -165,6 +165,7 @@ Cada etapa termina con algo que funciona. Total estimado: unas tres o cuatro sem
    Entregable: Claude consulta la base a través del agente.
 9. **Despliegue y portafolio (2–3 días):** frontend en Vercel; backend en Render (plan gratis, con Docker o Python); PostgreSQL en Neon (base de prueba `pura_vida` y base propia `agente_app`); despliegue automático desde GitHub; un ping periódico (cron-job.org) para que Render no se duerma; README con capturas, video corto mostrando los cuatro motores y sección tipo Storybook en el portafolio 3D.
    Entregable: link público listo para reclutadores.
+   **Despliegue terminado:** la demo está en https://agente-sql-ai.vercel.app (backend en https://mg-assistant-backend.onrender.com), con Pura Vida y RNAcentral, tope de la IA y administrador que revierte. Quedan para otra sesión el README con capturas, el video de los cuatro motores y la sección del portafolio.
 
 ## Hosting gratuito
 

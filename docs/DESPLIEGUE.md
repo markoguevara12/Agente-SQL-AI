@@ -87,7 +87,13 @@ resultado vacío. Cada consulta se valida y se ejecuta una vez antes de guardarl
 falla, esa pregunta queda sin SQL y en la demo usa la IA. Las que ya tienen SQL guardado solo se
 vuelven a probar, sin IA (`--rehacer` las genera de nuevo). Si cambia el esquema, se vuelve a
 correr. Para no gastar IA dos veces, también se puede correr en local y copiar las filas de
-`preguntas_ejemplo` a Neon.
+`preguntas_ejemplo` a Neon. Desde Git Bash, en la raíz (cambiá `postgresql` por `rnacentral` para la otra base):
+
+```bash
+docker compose exec -T postgres sh -c 'psql -U $POSTGRES_USER -d $APP_DB -At -c "SELECT format(\$\$UPDATE preguntas_ejemplo SET preguntas = %L, esquema = %L, consultas = %L WHERE base = %L;\$\$, preguntas, esquema, consultas, base) FROM preguntas_ejemplo WHERE base = \$\$postgresql\$\$"' > preguntas.sql
+MSYS_NO_PATHCONV=1 docker run --rm -i --env-file .env.neon postgres:17 psql -v ON_ERROR_STOP=1 -d agente_app < preguntas.sql
+rm preguntas.sql
+```
 
 Para empezar de cero: borrá las bases `pura_vida` y `agente_app` (y los usuarios) en la consola
 de Neon y repetí desde el paso 1.
