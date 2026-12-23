@@ -135,8 +135,7 @@ Un segundo despliegue con todo lo de la versión local (`DEMO_MODE=false`): admi
 clave que ejecuta de verdad, Conexiones y reglas que se guardan. No comparte nada con la demo.
 Direcciones: ver `.env.neon-privado`.
 
-
-- Neon: proyecto aparte, `mg-assistant-privado` (AWS us-east-2), con su propia `pura_vida` y su
+- Neon: proyecto aparte, `mg-assistant-privado` (PostgreSQL 18, AWS us-east-2), con su propia `pura_vida` y su
   `agente_app`. En el mismo proyecto chocarían los usuarios de la app, y el administrador cambiaría
   los datos de la demo. Se arma igual que en los pasos 1 y 2, con `.env.neon-privado` en lugar
   de `.env.neon` (git también lo ignora).
