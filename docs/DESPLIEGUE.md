@@ -132,7 +132,9 @@ Render.
 ## 5. Versión privada (completa, solo para el dueño)
 
 Un segundo despliegue con todo lo de la versión local (`DEMO_MODE=false`): administrador con
-clave que ejecuta de verdad, Conexiones y reglas que se guardan. No comparte nada con la demo:
+clave que ejecuta de verdad, Conexiones y reglas que se guardan. No comparte nada con la demo.
+Direcciones: ver `.env.neon-privado`.
+
 
 - Neon: proyecto aparte, `mg-assistant-privado` (AWS us-east-2), con su propia `pura_vida` y su
   `agente_app`. En el mismo proyecto chocarían los usuarios de la app, y el administrador cambiaría
