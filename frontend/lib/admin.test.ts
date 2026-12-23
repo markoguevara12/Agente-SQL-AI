@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { describeExecution, describeImpact } from "./admin.ts";
 import type { Proposal } from "./types.ts";
+import { noIndex, privateHeaders } from "./private.ts";
 import { visitorHeaders } from "./visitor.ts";
 
 const base: Proposal = {
@@ -43,4 +44,16 @@ test("la IP del visitante viaja solo con el secreto compartido", () => {
   assert.deepEqual(visitorHeaders(request, undefined), {});
   const real = new Request("http://x", { headers: { "x-real-ip": "198.51.100.2" } });
   assert.equal(visitorHeaders(real, "s")["X-Client-IP"], "198.51.100.2");
+});
+
+test("el secreto de la versión privada viaja solo si está definido", () => {
+  assert.deepEqual(privateHeaders("secreto"), { "X-Private-Proxy": "secreto" });
+  assert.deepEqual(privateHeaders(undefined), {});
+  assert.deepEqual(privateHeaders(""), {});
+});
+
+test("solo NOINDEX=true pide que no se indexe", () => {
+  assert.equal(noIndex("true"), true);
+  assert.equal(noIndex(undefined), false);
+  assert.equal(noIndex("false"), false);
 });

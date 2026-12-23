@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     demo_bases: str = "postgresql,rnacentral"
     # Next la manda junto con la IP del visitante: sin ella, el backend no le cree esa IP
     demo_proxy_secret: SecretStr | None = None
+    # Versión privada: el backend solo atiende a quien manda este secreto (el servidor de Next)
+    private_proxy_secret: SecretStr | None = None
     # Sal secreta del hash de la IP: sin ella, el hash se revierte probando todas las IP
     demo_ip_salt: SecretStr | None = None
     # Tope de uso de la IA. El global queda por debajo del límite gratuito del modelo.

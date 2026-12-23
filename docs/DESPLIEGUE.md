@@ -128,3 +128,30 @@ usuarios y contraseñas de auditoría, reglas, lectura y administrador, `RNACENT
 
 Vercel (frontend): `API_URL` (la dirección de Render) y `DEMO_PROXY_SECRET`, el mismo que en
 Render.
+
+## 5. Versión privada (completa, solo para el dueño)
+
+Un segundo despliegue con todo lo de la versión local (`DEMO_MODE=false`): administrador con
+clave que ejecuta de verdad, Conexiones y reglas que se guardan. No comparte nada con la demo:
+
+- Neon: proyecto aparte, `mg-assistant-privado` (AWS us-east-2), con su propia `pura_vida` y su
+  `agente_app`. En el mismo proyecto chocarían los usuarios de la app, y el administrador cambiaría
+  los datos de la demo. Se arma igual que en los pasos 1 y 2, con `.env.neon-privado` en lugar
+  de `.env.neon` (git también lo ignora).
+- Render: un Web Service creado a mano desde el panel (no desde `render.yaml`, que describe solo
+  la demo), con Docker, `backend/Dockerfile`, contexto `backend`, plan gratis en Ohio y chequeo de
+  salud en `/ping`. Sin cron: se duerme y el primer pedido tarda cerca de un minuto.
+- Vercel: un proyecto aparte desde el mismo repositorio, con carpeta raíz `frontend`.
+- El backend en Render es público: con `PRIVATE_PROXY_SECRET` solo le responde al servidor de
+  Next, que manda el secreto en `X-Private-Proxy` (nunca el navegador). `/ping` queda libre.
+- `NOINDEX=true` en Vercel: `robots.txt` bloquea todo y cada respuesta lleva
+  `X-Robots-Tag: noindex, nofollow`. No hace privado el sitio: quien tenga la dirección entra.
+
+Variables de Render: `DEMO_MODE=false` (sin ella, en Render arranca en demo), `ADMIN_ENABLED=true`,
+`ADMIN_KEY` (16 caracteres o más), `PGSSLMODE=require`, `POSTGRES_HOST`, `POSTGRES_PORT`,
+`APP_DB`, los usuarios y contraseñas de auditoría, reglas, lectura, administrador y conexiones,
+`CONNECTIONS_KEY`, `RNACENTRAL_PASSWORD`, `LLM_PROVIDER`, `LLM_MODEL`, `GEMINI_API_KEY` y
+`PRIVATE_PROXY_SECRET`.
+
+Variables de Vercel: `API_URL` (la dirección del servicio privado de Render), `NOINDEX=true` y
+`PRIVATE_PROXY_SECRET`, el mismo que en Render.

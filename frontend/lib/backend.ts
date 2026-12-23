@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { DATABASE_COOKIE } from "./database-cookie";
+import { privateHeaders } from "./private";
 import { visitorHeaders } from "./visitor";
 import type { Database } from "./types";
 
@@ -23,7 +24,10 @@ export async function readDatabases() {
 export async function readBackend<T>(path: string, timeout = 10_000): Promise<T | null> {
   const url = `${API_URL}${await withDatabase(path)}`;
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(timeout) });
+    const response = await fetch(url, {
+      headers: privateHeaders(),
+      signal: AbortSignal.timeout(timeout),
+    });
     return response.ok ? await response.json() : null;
   } catch {
     return null;
@@ -42,6 +46,7 @@ export async function forward(path: string, request: Request) {
         "Content-Type": "application/json",
         "X-Admin-Key": request.headers.get("X-Admin-Key") ?? "",
         ...visitorHeaders(request),
+        ...privateHeaders(),
       },
       body: (await request.text()) || undefined,
       signal: AbortSignal.timeout(240_000),
