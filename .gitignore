@@ -20,3 +20,12 @@ Thumbs.db
 
 # Capturas de referencia: muestran datos personales
 docs/assets/referencias/
+
+# Video: dependencias, grabaciones y renderizados
+video/node_modules/
+video/tomas/
+video/out/
+video/public/tomas/
+# La música es de Pixabay: su licencia no deja redistribuir el archivo suelto
+video/musica/*.mp3
+video/public/musica/
